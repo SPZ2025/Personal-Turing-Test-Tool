@@ -1,6 +1,5 @@
-"""Project derivative of frozen upstream splitter, using approved 1200..3000 bounds.
+"""Project v3 derivative: target800, structural evidence and safe sentence cuts.
 
-Upstream originals remain in ../segmentation_split_toll. Only bounds, associated
-messages, backend import and profile differ; source-text slicing/DP are unchanged.
+Frozen upstream files remain in ../segmentation_split_toll.
 """
 from .segmenter import LargeTextSegmenter

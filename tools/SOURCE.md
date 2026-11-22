@@ -8,6 +8,8 @@
 - 文件：`__init__.py`、`algorithm.py`、`backend.py`、`segmenter.py`、`profile.json`
 - 复用 MSAP 现有依赖和固定修订的本地 E5 缓存；运行时使用 `-B`，禁止下载模型。
 
-`segmentation_project/` 是本项目采用的派生版：从上述提交复制 `algorithm.py` 和 `segmenter.py`，将长度约束及相关状态、异常说明统一接入根目录 `source_utils.py` 的1200–3000范围，复用上游的E5Backend，结果profile标明派生范围。原始DP目标、候选位置生成、原文切片和语义向量计算保持不变；上游原样副本未改动。
-
-独立项目入口为根目录`pipeline.py`，来源工具为`source_utils.py`；清理后的目标按来源片段逐条还原验证。上游profile中的2000–8000为历史原始范围，实际使用的派生版阈值为1200–3000。
+`segmentation_project/` 是项目派生版，复用上游E5Backend与原文坐标切片。
+v3以800 tokens为目标，常规600–1000，必要例外500–1200，参数位于source_utils.py。
+派生算法新增目标长度项、归一化片内代价与小节边界奖励，调整切分代价。
+候选细分改为安全完整句界，保护引号与括号，无法完整划分时记录失败。
+具体参数见根目录V3_METHOD.md。上游原样副本保留其历史2000–8000范围。

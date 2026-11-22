@@ -1,12 +1,14 @@
 # APT Bench Cascade Pipeline
 
-从原文按顺序构建 passage、paragraph、sentence 三类目标。当前规则为 **v2.1（2026-10-28）**：保留所有通过基准一的篇幅；段落找到第一条合格者即停；句子分批审核，不足再补到每位作者200条。
+v3.0的句子盲补全、聚类和审核执行说明见[V3_METHOD.md](V3_METHOD.md)。新运行使用新目录，已完成的数据及审核记录仍保留。
+
+从原文按顺序构建 passage、paragraph、sentence 三类目标。当前规则为 **v3.0（2026-11-22）**：保留所有通过基准一的篇幅；段落找到第一条合格者即停；句子分批审核，不足再补到每位作者200条。
 
 ## 选取规则
 
 | 阶段 | 来源与方法 | 输出 |
 |---|---|---|
-| Passage | 原有章级预处理；完整章优先，长章使用本地 E5 语义向量和动态规划，形成1200–3000 tokens的完整非重叠切分；agent审核基准一 | **所有keep**，取消旧版一半上限 |
+| Passage | 原有章级预处理；完整章优先，长章使用本地 E5 语义向量和动态规划，形成600–1000（必要例外500–1200） tokens的完整非重叠切分；agent审核基准一 | **所有keep**，取消旧版一半上限 |
 | Paragraph | 所有未通过基准一的篇幅，包括drop和未解决的need_more；每次每个父篇幅只派发一个原文候选，先完整自然段后截取项 | **找到第一条合格且不冲突者即停，每父篇幅0或1条**；100–300 tokens，偏好100–200 |
 | Sentence | 全部可用原文扣除已选两类目标；先均匀抽一批候选，agent以完整自然段为背景审核 | 默认首批300个候选，不足则分批补审，每次最多100个；合格且去重后**每位作者200条**即停，候选用尽仍不足则报告缺口 |
 
@@ -55,12 +57,12 @@ $python = (Get-Command python).Source
 
 `next`报告下一步程序动作或需要agent执行的任务文件，不会自行调用模型。完整顺序：
 
-1. `prepare`：章级预处理、E5切分，保存来源坐标和切分状态。不足1200或切分失败的章不作为passage成品，但其可用正文仍进入句子候选。
+1. `prepare`：章级预处理、E5切分，保存来源坐标和切分状态。不足500或切分失败的章不作为passage成品，但其可用正文仍进入句子候选。
 2. `boundary-jobs`：生成`jobs/boundary/*.json`。交给agent完整阅读，结果写入任务内的`output_path`。
 3. `select-passages`：核验全部边界结果，保留所有keep；未通过者保存为`remaining_passages.jsonl`。
 4. `paragraph-jobs`：每轮对尚未找到合格项的父篇幅各派一个候选。agent逐项返回keep/drop；本轮全部返回后，再对未解决者运行本命令。已找到合格且不冲突者不再派发，其余候选不再送模型。
 5. `select-paragraphs`：所有父篇幅已找到合格项或候选用尽后，保存每父篇幅0或1条，保留完整父篇幅背景。
-6. `sentence-jobs`：默认首批均匀抽300个候选（目标数的1.5倍）。本轮返回后按实际通过率和缺口补审，每轮最多100个；已审过的句子不重复派发。同一自然段可以在后续轮次作为背景，但仅本轮标出的句子可选。
+6. `sentence-jobs`：先派发每候选四次独立盲补全，再计算聚类熵并审核四项资格，见[V3_METHOD.md](V3_METHOD.md)。默认首批均匀抽300个候选（目标数的1.5倍）。本轮返回后按实际通过率和缺口补审，每轮最多100个；已审过的句子不重复派发。同一自然段可以在后续轮次作为背景，但仅本轮标出的句子可选。
 7. `finalize`：合格且去重满200条，或候选已经用尽后，完成来源及冲突检查、导出`cascade_dataset.zip`。若最后一批使合格数超过200，再均匀保留200；未审核者不冒充通过。
 
 每一步程序命令均为`& $python -B -X utf8 pipeline.py <阶段> --run runs/keynes_v2`。继续调用`next`即可获知下一轮派发、等待agent或导出动作，无须手工判断何时停。`status`查看已校验组数，`pending`列出缺少结果的任务。句子目标可在首次prepare时通过`--sentence-target 200`指定，随后固定；更改代码或规则后应新建运行目录，例如`runs/keynes_v21`。
@@ -95,4 +97,4 @@ $python = (Get-Command python).Source
 
 ## 来源
 
-切分方法继承[SPZ2025/segmentation_split_toll](https://github.com/SPZ2025/segmentation_split_toll)固定提交，派生版保持本项目1200–3000阈值，见[tools/SOURCE.md](tools/SOURCE.md)。v1 Keynes试跑的51/1015/1303条是旧规则成果，不是本v2重新执行的结果；本仓库发布代码与流程，不混入旧版成品。
+切分方法继承[SPZ2025/segmentation_split_toll](https://github.com/SPZ2025/segmentation_split_toll)固定提交，派生版新增800目标长度评分、作者小节证据和安全句界，见[tools/SOURCE.md](tools/SOURCE.md)。v1 Keynes试跑的51/1015/1303条是旧规则成果，不是本v3重新执行的结果；本仓库发布代码与流程，不混入旧版成品。

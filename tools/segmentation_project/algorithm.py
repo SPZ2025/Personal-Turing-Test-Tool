@@ -7,8 +7,8 @@ from typing import Callable
 import numpy as np
 
 
-from source_utils import MIN_TOKENS, MAX_TOKENS
-CUT_PENALTY = .8
+from source_utils import MIN_TOKENS, MAX_TOKENS, TARGET_TOKENS, PREFERRED_MIN, PREFERRED_MAX
+CUT_PENALTY = .15
 
 
 class InfeasibleSegmentationError(ValueError):
@@ -97,7 +97,11 @@ def partition(vectors, counts_for_end: Callable, *, evidence=None):
         delta = prefix[end] - prefix[starts]
         internal = np.maximum(0., squares[end] - squares[starts] -
                               np.einsum('ij,ij->i', delta, delta) / (end - starts))
-        charge = CUT_PENALTY - scores[end] if end < n else 0.
+        charge = CUT_PENALTY - .25 * scores[end] if end < n else 0.
+        length_cost = 2 * ((lengths - TARGET_TOKENS) / TARGET_TOKENS) ** 2
+        outside = np.maximum(PREFERRED_MIN - lengths, np.maximum(lengths - PREFERRED_MAX, 0))
+        length_cost += (outside / 200) ** 2
+        internal = internal / (end - starts) + length_cost
         for start, cost in zip(starts[valid], internal[valid]):
             value = float(best[start] + cost + charge)
             count = int(number[start] + (end < n))

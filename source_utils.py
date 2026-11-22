@@ -3,7 +3,9 @@ from pathlib import Path
 import json
 import re
 
-MIN_TOKENS, MAX_TOKENS = 1200, 3000
+MIN_TOKENS, MAX_TOKENS = 500, 1200
+TARGET_TOKENS = 800
+PREFERRED_MIN, PREFERRED_MAX = 600, 1000
 
 def trim(text, start, end):
     while start < end and text[start].isspace():

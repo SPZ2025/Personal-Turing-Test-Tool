@@ -7,3 +7,15 @@ Run `pipeline.py next --run RUN` and perform the indicated stage, repeating unti
 Boundary: return keep/drop/need_more plus reason for every group. Keep all passing passages. Paragraph: each group contains exactly one candidate, not the full parent passage or every option. Return keep/drop with a specific reason. The coordinator runs paragraph-jobs again only for unresolved parents; never review additional candidates after a usable first hit. Sentence: review only this round's marked IDs against the full natural-paragraph background. The coordinator runs sentence-jobs again if fewer than 200 unique usable sentences passed; stop at the quota or pool exhaustion. Finish each dispatched round before creating its dependent round, and do not mix speculative future rounds. Use next to determine the next action. Never invent approvals to make stage counts complete.
 
 Run directories contain original books and private review material. They are excluded from Git by default. Do not publish them or credentials when updating this code repository. Existing v1/v2 reviews cannot be silently reused under the changed v2.1 review inputs and policy; use a new run. No tasks or original-text generation are part of this pipeline.
+
+## v3 sentence probes
+
+A next action with stage sentence_probe assigns one masked completion per job.
+Each slot must use a fresh native agent, even for the same candidate. Do not pass
+the target, other slots, author works, previous reviews or parent conversation.
+Record the real actor and actual model label; never invent a provider version.
+After all four slots, run sentence-jobs to compute local embeddings and issue
+source-aware four-criterion review jobs in a fresh context. The reviewer may see
+the original and all four completions and must distinguish semantic alternatives
+from stylistic variation. Entropy alone never approves or rejects a sentence.
+Native sampling parameters are host controlled, not a replication of Qwen.

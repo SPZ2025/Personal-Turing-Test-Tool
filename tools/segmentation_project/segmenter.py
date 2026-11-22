@@ -9,7 +9,9 @@ import re
 
 import numpy as np
 
-from .algorithm import MIN_TOKENS, MAX_TOKENS, InfeasibleSegmentationError, partition
+from .algorithm import MIN_TOKENS, MAX_TOKENS, InfeasibleSegmentationError, partition, boundary_evidence
+from source_utils import PREFERRED_MAX
+from sentence_utils import sentence_spans, global_sentences, quote_ranges
 from segmentation_split_toll.backend import E5Backend
 
 
@@ -59,30 +61,30 @@ def paragraph_offsets(text):
     return offsets + [len(text)]
 
 
+def safe_boundary(text, position):
+    if position in (0, len(text)):
+        return True
+    prefix = text[:position]
+    return (prefix.count('"') % 2 == 0 and
+            all(prefix.count(left) == prefix.count(right)
+                for left, right in [('“', '”'), ('(', ')'), ('（', '）'), ('[', ']')]))
+
+
 def refine_offsets(text, offsets, backend):
     """Refine only when coarse paragraphs cannot form a legal complete partition.
 
     Prefer sentence/line ends; bisect a remaining overlong span at original
     character positions. No decode/re-encode operation constructs output text.
     """
-    boundaries = [0]
-    for lo, hi in zip(offsets[:-1], offsets[1:]):
-        preferred = [lo + m.end() for m in re.finditer(r'[。！？.!?；;]["”’\x27]*|\r\n|\r|\n', text[lo:hi])]
-        pending = [(lo, hi)]
-        while pending:
-            start, end = pending.pop()
-            if backend.count(text[start:end]) <= 512 or end - start < 2:
-                boundaries.append(end)
-                continue
-            middle = (start + end) // 2
-            options = [p for p in preferred if start < p < end]
-            cut = min(options, key=lambda p: abs(p - middle)) if options else middle
-            pending.extend([(cut, end), (start, cut)])
-    clean = [0]
-    for end in boundaries[1:-1]:
-        if text[clean[-1]:end].strip() and text[end:].strip():
-            clean.append(end)
-    return clean + [len(text)]
+    boundaries = set(offsets)
+    chinese = bool(re.search(r'[。！？]', text))
+    sentences = global_sentences(text, quote_ranges(text)) if chinese else sentence_spans(text)
+    for _, end in sentences:
+        # Keep quotation and bracket interiors intact.
+        if not safe_boundary(text, end):
+            continue
+        boundaries.add(end)
+    return sorted(boundaries)
 
 
 class _Intervals:
@@ -119,18 +121,19 @@ class LargeTextSegmenter:
         self.backend = backend if backend is not None else E5Backend(model_path=model_path,
             local_files_only=local_files_only, device=device, batch_size=batch_size)
 
-    def segment(self, text: str, *, unit_id: str | None = None) -> SegmentationResult:
+    def segment(self, text: str, *, unit_id: str | None = None, boundary_positions=()) -> SegmentationResult:
         if not isinstance(text, str):
             raise TypeError('text must be str')
         digest = hashlib.sha256(text.encode('utf-8')).hexdigest()
         if text == '':
             return SegmentationResult('empty', unit_id, digest, 0, ())
         total = self.backend.count(text)
-        if total <= MAX_TOKENS:
+        if total <= PREFERRED_MAX:
             fragment = Fragment(1, 0, len(text), text, total, total >= MIN_TOKENS)
             return SegmentationResult('passthrough' if total >= MIN_TOKENS else 'below_minimum',
                                       unit_id, digest, total, (fragment,))
-        offsets = paragraph_offsets(text)
+        offsets = sorted(p for p in set(paragraph_offsets(text)) | {p for p in boundary_positions if 0 < p < len(text)}
+                         if safe_boundary(text, p))
         intervals = _Intervals(text, offsets, self.backend)
         refined = not intervals.feasible()
         if refined:
@@ -141,7 +144,12 @@ class LargeTextSegmenter:
         vectors = self.backend.encode([text[a:b] for a, b in zip(offsets[:-1], offsets[1:])])
         if len(vectors) != len(offsets) - 1:
             raise ValueError('Encoder returned an unexpected number of vectors')
-        solution = partition(vectors, intervals)
+        evidence = boundary_evidence(vectors)
+        structural = set(boundary_positions)
+        for index, position in enumerate(offsets[1:-1], 1):
+            if position in structural:
+                evidence[index] = min(1., evidence[index] + .5)
+        solution = partition(vectors, intervals, evidence=evidence)
         edges = [0, *solution.cuts, len(offsets) - 1]
         fragments = []
         for index, (a, b) in enumerate(zip(edges[:-1], edges[1:]), 1):
