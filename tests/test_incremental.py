@@ -132,7 +132,7 @@ class ParagraphStopTests(IncrementalFixture):
 
 class SentenceBatchTests(IncrementalFixture):
     def prepare_source(self, n=500):
-        source = '\n\n'.join(f'Synthetic statement number {i:04d}.' for i in range(n))
+        source = '\n\n'.join(f'The paragraph starts here. Synthetic statement number {i:04d}. It now ends.' for i in range(n))
         p.write_rows(self.run / 'chapters.jsonl', [target(source)])
         p.write_rows(self.run / 'paragraphs.jsonl', [])
 
@@ -145,7 +145,7 @@ class SentenceBatchTests(IncrementalFixture):
         p.sentence_jobs(self.run)
         first = self.dispatched_ids()
         self.assertEqual(len(first), 300)
-        self.assertGreater(int(first[-1][2:]), 490)  # Source-wide spread, not just its beginning.
+        self.assertGreater(int(first[-1][2:]), 1490)  # Source-wide spread, not just its beginning.
         self.answer('sentence', lambda i: i < 180)
         self.assertFalse(inc.sentence_progress(p, self.run)['complete'])
         p.sentence_jobs(self.run)
@@ -187,7 +187,7 @@ class SentenceBatchTests(IncrementalFixture):
         self.assertEqual(len(state['chosen']), 3)
 
     def test_same_paragraph_can_supply_different_sentences_in_later_round(self):
-        source = ' '.join(f'Synthetic statement number {i:04d}.' for i in range(5))
+        source = ' '.join(f'Synthetic statement number {i:04d}.' for i in range(7))
         p.write_rows(self.run / 'chapters.jsonl', [target(source)])
         p.write_rows(self.run / 'paragraphs.jsonl', [])
         self.protocol['sentence_target'] = 2
@@ -204,7 +204,8 @@ class SentenceBatchTests(IncrementalFixture):
 
     def test_duplicate_approvals_do_not_count_towards_200(self):
         texts = ['Repeated synthetic claim.'] * 400 + [f'Distinct synthetic claim number {i:04d}.' for i in range(100)]
-        p.write_rows(self.run / 'chapters.jsonl', [target('\n\n'.join(texts))])
+        source = '\n\n'.join(f'Opening claim. {sentence} Closing claim.' for sentence in texts)
+        p.write_rows(self.run / 'chapters.jsonl', [target(source)])
         p.write_rows(self.run / 'paragraphs.jsonl', [])
         p.sentence_jobs(self.run)
         self.answer('sentence', lambda i: True)
@@ -227,7 +228,6 @@ class SentenceBatchTests(IncrementalFixture):
             p.finalize(self.run)
 
     def test_unsubmitted_sentence_cannot_be_selected_as_context(self):
-        # Two sentences per natural paragraph let a later round reuse the same background.
         self.prepare_source(2)
         self.protocol['sentence_target'] = 1
         p.sentence_jobs(self.run)

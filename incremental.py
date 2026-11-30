@@ -111,8 +111,6 @@ def sentence_batch_size(approved, reviewed, target):
 
 
 def sentence_jobs(e, run):
-    if e.verify_protocol(run).get('sentence_mode') == 'blind_probe_v1':
-        return e.sentence_gate.jobs(e, run)
     if not (run / 'sentence_candidates.jsonl').exists():
         e.prepare_sentence_candidates(run)
     state = sentence_progress(e, run)
@@ -137,9 +135,6 @@ def sentence_jobs(e, run):
 
 
 def next_step(e, run):
-    probe_action = e.sentence_gate.pending_action(e, run)
-    if probe_action:
-        return probe_action
     stages = (('boundary', 'boundary-jobs', 'passages.jsonl'),
               ('paragraph', 'paragraph-jobs', 'paragraphs.jsonl'),
               ('sentence', 'sentence-jobs', 'cascade_dataset.zip'))

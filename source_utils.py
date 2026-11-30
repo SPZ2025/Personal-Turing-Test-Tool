@@ -6,6 +6,9 @@ import re
 MIN_TOKENS, MAX_TOKENS = 500, 1200
 TARGET_TOKENS = 800
 PREFERRED_MIN, PREFERRED_MAX = 600, 1000
+LINE_BREAK = r'\r\n|\r(?!\n)|(?<!\r)\n'
+BLANK_LINES = re.compile(rf'(?P<first>{LINE_BREAK})(?:[^\S\r\n]*(?:{LINE_BREAK}))+')
+PARAGRAPH_BREAK = re.compile(rf'{BLANK_LINES.pattern}|(?:{LINE_BREAK})(?=\u3000{{2}}\S)')
 
 def trim(text, start, end):
     while start < end and text[start].isspace():
@@ -17,7 +20,7 @@ def trim(text, start, end):
 def paragraphs(text):
     start = 0
     result = []
-    for separator in re.finditer(r"\n[ \t\r]*\n(?:[ \t\r]*\n)*", text):
+    for separator in PARAGRAPH_BREAK.finditer(text):
         a, b = trim(text, start, separator.start())
         if a < b:
             result.append((a, b))
@@ -55,6 +58,34 @@ def map_spans(spans, start, end):
 
 def restore(source, spans):
     return ''.join(source[a:b] for a,b in spans)
+
+
+def compact_blank_lines(text, spans):
+    """Keep one original line break per paragraph separator and remap offsets."""
+    if not BLANK_LINES.search(text):
+        return text, spans
+    kept = []
+    cursor = 0
+    for blank in BLANK_LINES.finditer(text):
+        kept.append((cursor, blank.end('first')))
+        cursor = blank.end()
+    kept.append((cursor, len(text)))
+    return restore(text, kept), [
+        span for start, end in kept for span in map_spans(spans, start, end)
+    ]
+
+
+def source_excerpt(text, source_spans, selected_spans):
+    """Recover the selected source positions from an already mapped container."""
+    pieces = []
+    cursor = 0
+    for start, end in source_spans:
+        for a, b in selected_spans:
+            left, right = max(start, a), min(end, b)
+            if left < right:
+                pieces.append(text[cursor + left - start:cursor + right - start])
+        cursor += end - start
+    return ''.join(pieces)
 
 def overlap(left, right):
     return any(max(a,c) < min(b,d) for a,b in left for c,d in right)

@@ -14,6 +14,31 @@ _TITLE_ABBR = {
     'vol', 'vols', 'ch', 'chap', 'bk', 'pp', 'p', 'no', 'nos', 'sec', 'art',
 }
 _OTHER_ABBR = {'etc', 'viz', 'cf', 'ibid', 'op', 'cit', 'al', 'vs'}
+_SENTENCE_ARTIFACT = re.compile(
+    r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u00ad\u200b\u2060\ufeff\ufffd'
+    r'\ue000-\uf8ff\U000f0000-\U000ffffd\U00100000-\U0010fffd]'
+    r'|</?[A-Za-z][^<>\r\n]*>|!\[|\x60{3}|&(?:[A-Za-z]{2,12}|#\d+|#x[0-9a-fA-F]+);'
+    r'|[\u2460-\u249b\u24ea-\u24ff\u2776-\u2793\u3251-\u325f\u32b1-\u32bf]'
+    r'|(?m:^[ \t]*(?:#{1,6}\s|\|.*\||[（(][一二三四五六七八九十0-9]+[）)]))'
+)
+_OUTLINE_ONLY_ZH = re.compile(
+    r'(?:[\u3400-\u9fff]{0,24}(?:分为|分成|归为|归纳为|概括为|包括|有|列举)|以下是)'
+    r'(?:如下|以下|下列|这么)?[一二两三四五六七八九十百0-9]+(?:个|种|项|类|点|部分|方面)'
+    r'(?:类|情况|类型|部分|方面|问题|要点|原因|情形|步骤|方法|例子)?[。！？.!?：:]?'
+)
+_OUTLINE_ONLY_EN = re.compile(
+    r'(?:[^,.;:!?]{1,90}?\s)?(?:be divided into|be classified into|falls? into|includes?|consists? of)'
+    r'\s+(?:the following\s+)?(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)'
+    r'\s+(?:following\s+)?(?:categories|types|groups|parts|cases|classes|points)[.:!?]?',
+    re.IGNORECASE,
+)
+
+
+def reject_sentence(text):
+    """Reject clear formatting artefacts and empty outlines without editing the sentence."""
+    value = text.strip()
+    return bool(heading(value) or exclusion(value) or _SENTENCE_ARTIFACT.search(value)
+                or _OUTLINE_ONLY_ZH.fullmatch(value) or _OUTLINE_ONLY_EN.fullmatch(value))
 
 
 def _period_is_internal(text, pos):

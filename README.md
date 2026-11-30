@@ -1,18 +1,18 @@
 # APT Bench Cascade Pipeline
 
-v3.0的句子盲补全、聚类和审核执行说明见[V3_METHOD.md](V3_METHOD.md)。新运行使用新目录，已完成的数据及审核记录仍保留。
-
-从原文按顺序构建 passage、paragraph、sentence 三类目标。当前规则为 **v3.0（2026-11-22）**：保留所有通过基准一的篇幅；段落找到第一条合格者即停；句子分批审核，不足再补到每位作者200条。
+从原文按顺序构建 passage、paragraph、sentence 三类目标。**v3.1（2026-11-30）** 将篇幅的段间空行压成单换行，句子先按位置及正则筛选，再由 agent 审核实质语义。句子默认每位作者选取 200 条。
 
 ## 选取规则
 
 | 阶段 | 来源与方法 | 输出 |
-|---|---|---|
-| Passage | 原有章级预处理；完整章优先，长章使用本地 E5 语义向量和动态规划，形成600–1000（必要例外500–1200） tokens的完整非重叠切分；agent审核基准一 | **所有keep**，取消旧版一半上限 |
+| --- | --- | --- |
+| Passage | 完整章优先，长章使用本地 E5 语义向量和动态规划切分。保留段落分隔的单个换行，再由 agent 审核基准一 | 保留所有通过基准一的篇幅，常规600–1000 tokens，必要例外500–1200 |
 | Paragraph | 所有未通过基准一的篇幅，包括drop和未解决的need_more；每次每个父篇幅只派发一个原文候选，先完整自然段后截取项 | **找到第一条合格且不冲突者即停，每父篇幅0或1条**；100–300 tokens，偏好100–200 |
-| Sentence | 全部可用原文扣除已选两类目标；先均匀抽一批候选，agent以完整自然段为背景审核 | 默认首批300个候选，不足则分批补审，每次最多100个；合格且去重后**每位作者200条**即停，候选用尽仍不足则报告缺口 |
+| Sentence | 从剩余原文提取段中句，剔除字符杂质和常见的纯结构提示。优先派发30–50 tokens 的候选，由 agent 结合完整自然段审核 | 默认首批300个候选，补审每批最多100个。合格去重后每位作者200条即停，候选用尽时报告缺口 |
 
-Paragraph只要求语义相对自足、表意完整，不要求完整解决一个问题。agent只读当前候选自身，背景不能补救关键对象或指代留在目标外的问题；导出仍附完整父篇幅。候选先按完整自然段优先，再按100–200偏好和原文位置排序；不是比较所有选项挑最优。Sentence沿用原定义，可借助完整自然段理解指代。目标正文不能改写，三类目标内部及彼此之间不重叠；背景允许复用和重叠。正常文献引用、法条、短引语及论述中的少量诗句允许，独立诗歌目标和大篇幅借入他文排除。
+段落要求相对自足、表意完整。agent只读当前候选，导出附完整父篇幅。候选按完整自然段、100–200 tokens 偏好和原文位置排序。
+
+句子必须表达实际事实、判断、解释、推理或具体事例。用完整自然段判断指代及句子所提供的信息，排除「分为以下三类」等只预告结构的句子。句首的「例如」「但是」「然而」「举例」及原标点随正文保留。30–50 E5 tokens 是派发和导出的优先范围，其他长度由同一语义标准审核。目标正文保持原有措辞，三类目标互不重叠，背景可以复用。普通引用、法条、短引语和论述中的少量诗句可以保留。
 
 篇幅仍只审核基准一，不能据此声称完成全文连贯或自足审核。段落有一轮agent选择和自检，未设置独立第二轮审核；减少数量不等于已经保证语义质量。
 
@@ -62,8 +62,8 @@ $python = (Get-Command python).Source
 3. `select-passages`：核验全部边界结果，保留所有keep；未通过者保存为`remaining_passages.jsonl`。
 4. `paragraph-jobs`：每轮对尚未找到合格项的父篇幅各派一个候选。agent逐项返回keep/drop；本轮全部返回后，再对未解决者运行本命令。已找到合格且不冲突者不再派发，其余候选不再送模型。
 5. `select-paragraphs`：所有父篇幅已找到合格项或候选用尽后，保存每父篇幅0或1条，保留完整父篇幅背景。
-6. `sentence-jobs`：先派发每候选四次独立盲补全，再计算聚类熵并审核四项资格，见[V3_METHOD.md](V3_METHOD.md)。默认首批均匀抽300个候选（目标数的1.5倍）。本轮返回后按实际通过率和缺口补审，每轮最多100个；已审过的句子不重复派发。同一自然段可以在后续轮次作为背景，但仅本轮标出的句子可选。
-7. `finalize`：合格且去重满200条，或候选已经用尽后，完成来源及冲突检查、导出`cascade_dataset.zip`。若最后一批使合格数超过200，再均匀保留200；未审核者不冒充通过。
+6. `sentence-jobs` 生成正则初筛后的语义审核任务。默认首批300个候选，本轮返回后按通过率和缺口补审，每轮最多100个。优先抽取30–50 tokens 的句子，同档内沿原文顺序均匀选取。只审核本轮标出的句子，每条候选仅派发一次。
+7. `finalize` 在合格且去重满200条或候选用尽后校验来源并导出 `cascade_dataset.zip`。合格数超过目标时，先取30–50 tokens 的合格句，再以其他长度的合格句补足。同档内沿原文顺序均匀选取。
 
 每一步程序命令均为`& $python -B -X utf8 pipeline.py <阶段> --run runs/keynes_v2`。继续调用`next`即可获知下一轮派发、等待agent或导出动作，无须手工判断何时停。`status`查看已校验组数，`pending`列出缺少结果的任务。句子目标可在首次prepare时通过`--sentence-target 200`指定，随后固定；更改代码或规则后应新建运行目录，例如`runs/keynes_v21`。
 
@@ -74,7 +74,7 @@ $python = (Get-Command python).Source
 ## 输出及对应关系
 
 | 文件 | 关键字段／关系 |
-|---|---|
+| --- | --- |
 | `passages.jsonl` | `sample_id`、`text`、`token_count`、来源ID与`source_spans`、`boundary_review` |
 | `remaining_passages.jsonl` | 未通过基准一的父篇幅，键为`candidate_id`；保留其边界判断 |
 | `paragraphs.jsonl` | `text`为目标；`context`为**完整父篇幅**；`passage_id`连接remaining表的`candidate_id`，并非最终passage目标表 |
@@ -83,7 +83,7 @@ $python = (Get-Command python).Source
 | `audit/*.jsonl` | 分阶段实际审核、理由、输入与提示词hash；paragraph按实际审核过的option记录，未审核选项没有判断 |
 | `*_selection.json`、`verification.json` | 各阶段数量、去重、句子缺口、来源还原与冲突；段落还记录已审／可选项数，句子记录已审／未审数 |
 
-`source_spans`是原始unit.text的**0基、左闭右开字符区间**，按顺序拼接对应片段得到目标原文。`context_source_spans`恢复段落的篇幅背景，`paragraph_source_spans`恢复句子的自然段背景。`start/end`只表示外包区间，精确恢复应使用spans。所有ID以一次作者运行目录为命名空间，跨作者汇总需连同`scholar_id`使用。
+`source_spans`是原始unit.text的**0基、左闭右开字符区间**，按顺序拼接对应片段可精确恢复成品，包括已压掉篇幅空行的正文。`context_source_spans`恢复段落的篇幅背景，`paragraph_source_spans`恢复句子的自然段背景。`start/end`为外包区间。所有ID以一次作者运行目录为命名空间，跨作者汇总需连同`scholar_id`使用。
 
 完整候选、审核任务和原始响应保留在本地运行目录；最终ZIP含目标、背景父表、原文和审计汇总。本pipeline不生成Task，也不改动旧Task工程。
 
@@ -97,4 +97,4 @@ $python = (Get-Command python).Source
 
 ## 来源
 
-切分方法继承[SPZ2025/segmentation_split_toll](https://github.com/SPZ2025/segmentation_split_toll)固定提交，派生版新增800目标长度评分、作者小节证据和安全句界，见[tools/SOURCE.md](tools/SOURCE.md)。v1 Keynes试跑的51/1015/1303条是旧规则成果，不是本v3重新执行的结果；本仓库发布代码与流程，不混入旧版成品。
+切分方法继承[SPZ2025/segmentation_split_toll](https://github.com/SPZ2025/segmentation_split_toll)固定提交，派生版新增800目标长度评分、作者小节证据和安全句界，见[tools/SOURCE.md](tools/SOURCE.md)。[V3_METHOD.md](V3_METHOD.md)记录旧版 v3.0 的句子盲补全实验。以该版本建的运行目录可用 v3.0 提交继续处理。

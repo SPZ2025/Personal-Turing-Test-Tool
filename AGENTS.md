@@ -8,14 +8,10 @@ Boundary: return keep/drop/need_more plus reason for every group. Keep all passi
 
 Run directories contain original books and private review material. They are excluded from Git by default. Do not publish them or credentials when updating this code repository. Existing v1/v2 reviews cannot be silently reused under the changed v2.1 review inputs and policy; use a new run. No tasks or original-text generation are part of this pipeline.
 
-## v3 sentence probes
+## Sentence review
 
-A next action with stage sentence_probe assigns one masked completion per job.
-Each slot must use a fresh native agent, even for the same candidate. Do not pass
-the target, other slots, author works, previous reviews or parent conversation.
-Record the real actor and actual model label; never invent a provider version.
-After all four slots, run sentence-jobs to compute local embeddings and issue
-source-aware four-criterion review jobs in a fresh context. The reviewer may see
-the original and all four completions and must distinguish semantic alternatives
-from stylistic variation. Entropy alone never approves or rejects a sentence.
-Native sampling parameters are host controlled, not a replication of Qwen.
+The runner applies paragraph-position and regex filters before issuing one
+source-aware semantic review per candidate. Prefer 30–50 E5 tokens. Review
+the complete marked sentence with its paragraph and retain original
+connectives and punctuation. Reject empty outlines, generic transitions,
+and damaged text. Follow the exact JSON contract embedded in the job.

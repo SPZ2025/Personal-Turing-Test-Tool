@@ -63,6 +63,13 @@ class SelectionPolicyTests(TestCase):
         self.assertEqual(p.choose_sentences(values[:7], 200), values[:7])
         self.assertEqual(p.choose_sentences([], 200), [])
 
+    def test_preferred_length_ranks_before_fallback(self):
+        lengths = [29, 30, 50, 51]
+        values = [target(str(i), start=i, candidate=f'CS{i:06}') | {'token_count': n}
+                  for i, n in enumerate(lengths)]
+        self.assertEqual([r['token_count'] for r in p.choose_sentences(values, 2)], [30, 50])
+        self.assertEqual(len(p.choose_sentences(values, 3)), 3)
+
     def test_paragraph_parent_must_not_have_passed(self):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -181,13 +188,14 @@ class SourceAndRemainderTests(TestCase):
     def test_sentence_targets_exclude_occupied_text_but_keep_full_background(self):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
-            source = 'Library access expands. Lending rules explain returns. Readers share resources.'
+            source = ('The library opens. Library access expands. Lending rules explain returns. '
+                      'Readers share resources. The library closes.')
             spans = p.sentence_ranges(source)
             chapter = target(source)
             chapter['source_spans'] = [[0, len(source)]]
             p.write_rows(run / 'chapters.jsonl', [chapter])
-            occupied = target(source[:spans[0][1]])
-            paragraph = target(source[spans[1][0]:spans[1][1]], start=spans[1][0])
+            occupied = target(source[spans[1][0]:spans[1][1]], start=spans[1][0])
+            paragraph = target(source[spans[2][0]:spans[2][1]], start=spans[2][0])
             p.write_rows(run / 'passages.jsonl', [occupied])
             p.write_rows(run / 'paragraphs.jsonl', [paragraph])
             with patch.object(p, 'count', side_effect=lambda t: len(t.split())), patch.object(p, 'make_jobs'):
@@ -197,6 +205,36 @@ class SourceAndRemainderTests(TestCase):
             self.assertEqual(candidates[0]['text'], 'Readers share resources.')
             self.assertEqual(candidates[0]['paragraph'], source)
             self.assertEqual(p.restore(source, candidates[0]['source_spans']), candidates[0]['text'])
+
+    def test_chinese_sentence_filters_preserve_connectives(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            source = ('这是段首句。分为以下三类。规则含有\ufffd乱码。'
+                      '例如，需求增加会抬高价格。但是，供给增加也会影响价格。'
+                      '然而，税费体现在最终价格中。举例来说，高税率会影响交易。'
+                      '这是段尾句。\n\u3000\u3000这是第二段首句。这是第二段尾句。')
+            p.write_rows(run / 'chapters.jsonl', [target(source)])
+            for name in ('passages', 'paragraphs'):
+                p.write_rows(run / f'{name}.jsonl', [])
+            with patch.object(p, 'count', side_effect=len):
+                p.prepare_sentence_candidates(run)
+            self.assertEqual([r['text'] for r in p.rows(run / 'sentence_candidates.jsonl')], [
+                '例如，需求增加会抬高价格。', '但是，供给增加也会影响价格。',
+                '然而，税费体现在最终价格中。', '举例来说，高税率会影响交易。'])
+
+    def test_compact_passage_remaps_source_and_preserves_paragraph_lookup(self):
+        original = 'First paragraph.\r\n\r\n　\r\nREMOVEDSecond paragraph.'
+        cut = original.index('REMOVED')
+        chapter = target(original.replace('REMOVED', ''))
+        chapter['source_spans'] = [[0, cut], [cut + len('REMOVED'), len(original)]]
+        start = chapter['text'].index('Second')
+        with patch.object(p, 'count', side_effect=len):
+            row = p.source_row(chapter, 0, len(chapter['text']), 'whole_chapter')
+            para = p.source_row(chapter, start, len(chapter['text']), 'natural_paragraph')
+        self.assertEqual(row['text'], 'First paragraph.\r\nSecond paragraph.')
+        self.assertEqual(p.restore(original, row['source_spans']), row['text'])
+        self.assertEqual(p.source_excerpt(row['text'], row['source_spans'], para['source_spans']), para['text'])
+        self.assertEqual(p.paragraphs(chapter['text']), [(0, 16), (start, len(chapter['text']))])
 
     def test_mapping_across_removed_heading_and_adjacent_intervals(self):
         source = 'abcHEADINGdef'

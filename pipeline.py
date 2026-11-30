@@ -1,4 +1,4 @@
-"""APT cascade v3.0: all passing passages, first acceptable paragraph, sentence batches."""
+"""APT cascade v3.1: compact passages, first acceptable paragraph, sentence review."""
 from pathlib import Path
 from functools import lru_cache
 from collections import Counter
@@ -11,12 +11,12 @@ import re
 import sys
 import input_data
 import incremental
-import sentence_gate
 from source_utils import MIN_TOKENS, MAX_TOKENS, TARGET_TOKENS
 
 from source_utils import paragraphs, trim, clean_heading, map_spans, restore, overlap, text_key
+from source_utils import compact_blank_lines, source_excerpt
 from chapter_structure import structure, clean_chapter, subtract
-from sentence_utils import sentence_spans
+from sentence_utils import reject_sentence, sentence_spans
 from input_data import load_units
 
 ROOT = Path(__file__).resolve().parent
@@ -25,8 +25,8 @@ COUNTER = None
 REVISION = '614241f622f53c4eeff9890bdc4f31cfecc418b3'
 TOKENIZER = Path.home() / '.cache/huggingface/hub/models--intfloat--multilingual-e5-small/snapshots' / REVISION / 'tokenizer.json'
 SENTENCE_TARGET = 200
-SENTENCE_EMBEDDING_PATH = None
-POLICY = {'version': '3.0', 'paragraph_search': 'first_acceptable', 'sentence_review': 'incremental_batches', 'passage_selection': 'all_keep', 'paragraph_limit_per_parent': 1,
+SENTENCE_PREFERRED = (30, 50)
+POLICY = {'version': '3.1', 'paragraph_search': 'first_acceptable', 'sentence_review': 'regex_then_agent', 'passage_selection': 'all_keep', 'paragraph_limit_per_parent': 1,
           'paragraph_pool': 'all_not_passed', 'sentence_scope': 'all_source_minus_selected_targets'}
 
 
@@ -80,7 +80,6 @@ def count(text):
 
 def verify_protocol(run):
     protocol = read(run / 'protocol.json')
-    assert sha((ROOT / 'prompts/sentence_probe.md').read_text(encoding='utf-8')) == protocol['sentence_probe_prompt_sha256'], 'Blind prompt changed; use a new run.'
     assert protocol['policy'] == POLICY, 'Policy changed; use a new run.'
     for kind, path in PROMPTS.items():
         assert sha(path.read_text(encoding='utf-8')) == protocol['prompts'][kind], 'Prompt changed; use a new run.'
@@ -95,9 +94,12 @@ def source_row(chapter, start, end, kind):
     start, end = trim(chapter['text'], start, end)
     assert start < end
     spans = map_spans(chapter['source_spans'], start, end)
+    text = chapter['text'][start:end]
+    if kind in ('whole_chapter', 'semantic_split'):
+        text, spans = compact_blank_lines(text, spans)
     return {k: chapter[k] for k in ('scholar_id', 'document_id', 'unit_id', 'chapter_id', 'chapter_title')} | {
         'source_spans': spans, 'start': spans[0][0], 'end': spans[-1][1],
-        'text': chapter['text'][start:end], 'token_count': count(chapter['text'][start:end]),
+        'text': text, 'token_count': count(text),
         'clean_start': start, 'clean_end': end, 'source_kind': kind,
     }
 
@@ -115,7 +117,7 @@ def conflicts(left, right):
 
 
 def sentence_ranges(text, chinese=False):
-    if chinese:
+    if chinese or (re.search(r'[\u3400-\u9fff]', text) and re.search(r'[。！？]', text)):
         from sentence_utils import global_sentences, quote_ranges
         return global_sentences(text, quote_ranges(text))
     return sentence_spans(text)
@@ -130,14 +132,14 @@ def prepare(run, author):
         assert any(d['scholar_id'] == author for d, u in load_units().values()), 'Unknown author'
         code_files = sorted(ROOT.glob('*.py')) + sorted((ROOT / 'tools').rglob('*.py')) + sorted((ROOT / 'tools').rglob('*.json'))
         write(run / 'protocol.json', {'author': author, 'policy': POLICY,
-            'sentence_probe_prompt_sha256': sha((ROOT / 'prompts/sentence_probe.md').read_text(encoding='utf-8')),
             'source_path': str(input_data.SOURCE_FILE), 'source_sha256': hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest(),
             'model_path': str(TOKENIZER.parent), 'tokenizer_sha256': hashlib.sha256(TOKENIZER.read_bytes()).hexdigest(),
             'code_sha256': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
             'prompts': {k: sha(p.read_text(encoding='utf-8')) for k, p in PROMPTS.items()},
-            'passage_tokens': [MIN_TOKENS, MAX_TOKENS], 'passage_target': TARGET_TOKENS, 'passage_preferred': [600, 1000], 'sentence_mode': 'blind_probe_v1', 'sentence_embedding_path': str(SENTENCE_EMBEDDING_PATH) if SENTENCE_EMBEDDING_PATH else None, 'sentence_probe_threshold': .20, 'paragraph_tokens': [100, 300],
+            'passage_tokens': [MIN_TOKENS, MAX_TOKENS], 'passage_target': TARGET_TOKENS, 'passage_preferred': [600, 1000],
+            'sentence_preferred_tokens': list(SENTENCE_PREFERRED), 'paragraph_tokens': [100, 300],
             'paragraph_preferred_tokens': [100, 200], 'sentence_target': SENTENCE_TARGET,
-            'uniform_method': 'midpoint quantiles in source order among agent-approved unique sentences',
+            'uniform_method': 'midpoint quantiles within the preferred sentence length tier, then within the remaining tier',
             'created_at': datetime.now(timezone.utc).isoformat()})
     registry = {uid: value for uid, value in load_units().items() if value[0]['scholar_id'] == author}
     chapters = []
@@ -331,13 +333,10 @@ def stage_results(run, stage, require_all=True):
                 assert option['token_count'] == g['token_count'] == count(g['text'])
                 assert 100 <= g['token_count'] <= 300
                 assert (g['kind'] == 'whole') == option['complete_natural_paragraph']
-                a, b = option['clean_start'] - parent['clean_start'], option['clean_end'] - parent['clean_start']
-                assert 0 <= a < b <= len(parent['text']) and parent['text'][a:b] == option['text']
+                assert parent['clean_start'] <= option['clean_start'] < option['clean_end'] <= parent['clean_end']
+                assert source_excerpt(parent['text'], parent['source_spans'], option['source_spans']) == option['text']
             else:
-                if 'probe_evidence' in g:
-                    sentence_gate.validate_review(r, g)
-                else:
-                    assert set(r) == {'candidate_id', 'input_hash', 'selected_ids', 'reason'}
+                assert set(r) == {'candidate_id', 'input_hash', 'selected_ids', 'reason'}
                 assert isinstance(r['selected_ids'], list)
                 choices = {s['candidate_id'] for s in g['segments'] if s['candidate_id'] is not None}
                 assert len(r['selected_ids']) == len(set(r['selected_ids'])) and set(r['selected_ids']) <= choices
@@ -468,7 +467,9 @@ def prepare_sentence_candidates(run):
     candidates = []
     for block in natural_blocks(run):
         c = chapters[block['chapter_id']]
-        for s in block['sentences']:
+        for s in block['sentences'][1:-1]:
+            if reject_sentence(c['text'][s['start']:s['end']]):
+                continue
             r = source_row(c, s['start'], s['end'], 'sentence')
             if any(conflicts(r, q) for q in occupied):
                 continue
@@ -488,9 +489,17 @@ def sentence_jobs(run):
 
 
 def choose_sentences(candidates, limit):
-    """Sample only after semantic approval and deduplication, in stable source order."""
-    ordered = sorted(candidates, key=lambda r: (r['document_id'], r['unit_id'], r['start'], r['candidate_id']))
-    return uniform(ordered, min(limit, len(ordered)))
+    """Use the preferred length first and sample uniformly within each tier."""
+    def source_order(row):
+        return row['document_id'], row['unit_id'], row['start'], row['candidate_id']
+
+    preferred, remaining = [], []
+    low, high = SENTENCE_PREFERRED
+    for row in sorted(candidates, key=source_order):
+        tier = preferred if low <= row['token_count'] <= high else remaining
+        tier.append(row)
+    chosen = uniform(preferred, limit)
+    return sorted(chosen + uniform(remaining, limit - len(chosen)), key=source_order)
 
 
 def finalize(run):
@@ -502,7 +511,8 @@ def finalize(run):
     chosen = choose_sentences(chosen, verify_protocol(run)['sentence_target'])
     sentence_stats = {'agent_approved_unique': approved_count, 'target': verify_protocol(run)['sentence_target'],
                       'selected': len(chosen), 'shortfall': max(0, verify_protocol(run)['sentence_target'] - len(chosen)),
-                      'duplicates_removed': deduplicated, 'sampling': 'incremental_uniform_midpoint_batches',
+                      'duplicates_removed': deduplicated, 'sampling': 'length_preferred_uniform_midpoint_batches',
+                      'preferred_30_50': sum(SENTENCE_PREFERRED[0] <= r['token_count'] <= SENTENCE_PREFERRED[1] for r in chosen),
                       'reviewed_candidates': state['reviewed'], 'unreviewed_candidates': len(rows(run / 'sentence_candidates.jsonl')) - state['reviewed']}
     write_rows(run / 'sentences.jsonl', chosen)
     write(run / 'sentence_selection.json', sentence_stats)
@@ -532,7 +542,6 @@ def finalize(run):
         assert parents[f['passage_id']]['boundary_review']['decision'] != 'keep'
         assert f['context'] == parents[f['passage_id']]['text']
     assert counts['sentences'] <= verify_protocol(run)['sentence_target']
-    sentence_gate.export_audit(sys.modules[__name__], run)
     for stage in PROMPTS:
         write_rows(run / 'audit' / f'{stage}.jsonl', stage_results(run, stage).values())
     write(run / 'verification.json', {'counts': counts, 'passage_selection': passage_stats,
@@ -544,14 +553,15 @@ def finalize(run):
         'pipeline_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'source_units_represented': len({c['unit_id'] for c in rows(run / 'chapters.jsonl')}),
         'environment': 'Existing Python -B, offline E5; no dependency modifications.'})
-    names = ['# APT三层级联 v3.0', '', '| 类型 | 最终数量 |', '|---|---:|']
+    names = ['# APT三层级联 v3.1', '', '| 类型 | 最终数量 |', '|---|---:|']
     names += [f'| {kind} | {n} |' for kind, n in counts.items()]
     names += ['', f"切分共{passage_stats['N']}条passage，基准一通过{passage_stats['K']}条，全部保留，无一半上限。",
         f"paragraph中{paragraph_stats['whole_natural_paragraphs']}条为完整自然段，{len(fs) - paragraph_stats['whole_natural_paragraphs']}条为段内连续句子截取；{paragraph_stats['preferred_100_200']}条处于优先的100–200 tokens范围。",
         'paragraph逐项审核，完整自然段优先，找到第一条合格且不冲突的选项即停止；每个父篇幅最多一条；100–300 E5 tokens，偏好100–200，完整自然段优先；context为所在完整passage。',
         'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父篇幅作为背景保留，不在最终passages.jsonl目标表中。',
-        'sentence由agent从全部原文扣除已选passage和paragraph的位置选取，paragraph为包含目标句的完整自然段。',
-        f"sentence分批均匀抽候选，经agent审核和去重后，不足再补，目标{sentence_stats['target']}条，合格不足时如实保留，缺口{sentence_stats['shortfall']}条。",
+        '篇幅的段间空行压成单个原文换行，保留来源坐标。',
+        '句子经过段中位置、正则初筛和实质语义审核。paragraph为包含目标句的完整自然段。',
+        f"句子分批审核，优先30–50 E5 tokens，目标{sentence_stats['target']}条，缺口{sentence_stats['shortfall']}条。",
         '三类目标之间不重叠，不含规范化相同或包含文本，背景允许复用。',
         'source_spans为原unit.text的0基、左闭右开字符区间，顺序拼接可精确恢复原文。context_source_spans和paragraph_source_spans分别恢复两种背景。',
         '基准二、三未审核，不把基准一通过视为全文自足或连贯；paragraph有一轮选择审核，无独立二审。',
@@ -583,13 +593,11 @@ def status(run):
         jobs = list((run / 'jobs' / stage).glob('*.json'))
         output[stage] = {'jobs': len(jobs), 'completed': sum(Path(read(p)['output_path']).exists() for p in jobs),
                          'validated_groups': len(stage_results(run, stage, False))}
-    probes = list((run / 'jobs/sentence_probe').glob('*.json'))
-    output['sentence_probe'] = {'jobs': len(probes), 'completed': sum(Path(read(p)['output_path']).exists() for p in probes)}
     print(json.dumps(output))
 
 
 def main():
-    global TOKENIZER, SENTENCE_TARGET, SENTENCE_EMBEDDING_PATH
+    global TOKENIZER, SENTENCE_TARGET
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=('import-bundle', 'prepare', 'boundary-jobs', 'select-passages',
         'paragraph-jobs', 'select-paragraphs', 'sentence-jobs', 'finalize', 'status', 'pending', 'next'))
@@ -598,7 +606,6 @@ def main():
     parser.add_argument('--source', type=Path, help='Input source_units JSONL; bundle directory for import-bundle')
     parser.add_argument('--out', type=Path, help='New JSONL destination for import-bundle')
     parser.add_argument('--model-path', type=Path, help='Existing local multilingual-e5-small directory')
-    parser.add_argument('--sentence-embedding-path', type=Path, help='Existing local BGE-large-zh-v1.5 directory for Chinese probes; no downloads')
     parser.add_argument('--sentence-target', type=int, help='Default 200 per author; fixed at prepare')
     args = parser.parse_args()
     if not __debug__ or not sys.dont_write_bytecode:
@@ -615,9 +622,6 @@ def main():
         input_data.SOURCE_FILE = (args.source or Path(existing['source_path'])).resolve()
         TOKENIZER = (args.model_path or Path(existing['model_path'])).resolve() / 'tokenizer.json'
         SENTENCE_TARGET = existing['sentence_target']
-        SENTENCE_EMBEDDING_PATH = Path(existing['sentence_embedding_path']) if existing.get('sentence_embedding_path') else None
-        if args.sentence_embedding_path and args.sentence_embedding_path.resolve() != SENTENCE_EMBEDDING_PATH:
-            parser.error('Sentence embedding model changed; use a new run')
         if args.author and args.author != existing['author']:
             parser.error('Author differs from the existing run')
         if args.sentence_target is not None and args.sentence_target != SENTENCE_TARGET:
@@ -635,9 +639,6 @@ def main():
         if args.model_path:
             TOKENIZER = args.model_path.resolve() / 'tokenizer.json'
         SENTENCE_TARGET = 200 if args.sentence_target is None else args.sentence_target
-        SENTENCE_EMBEDDING_PATH = args.sentence_embedding_path.resolve() if args.sentence_embedding_path else None
-        if args.author in ('scholar_031', 'scholar_032') and not SENTENCE_EMBEDDING_PATH:
-            parser.error('Chinese probe clustering requires --sentence-embedding-path pointing to an existing BGE directory')
     if SENTENCE_TARGET < 1:
         parser.error('--sentence-target must be positive')
     if not TOKENIZER.is_file():
@@ -660,9 +661,6 @@ def pending(run):
         for path in sorted((run / 'jobs' / stage).glob('*.json')):
             if not Path(read(path)['output_path']).exists():
                 jobs.append({'stage': stage, 'job_file': str(path.resolve()), 'job_id': read(path)['job_id']})
-    for path in sorted((run / 'jobs/sentence_probe').glob('*.json')):
-        if not Path(read(path)['output_path']).exists():
-            jobs.append({'stage': 'sentence_probe', 'job_file': str(path.resolve()), 'job_id': read(path)['job_id']})
     print(json.dumps({'pending': jobs}, ensure_ascii=False, indent=2))
 
 

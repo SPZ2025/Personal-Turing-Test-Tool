@@ -1,5 +1,11 @@
 # Changes
 
+## v3.1 — 2026-11-30
+
+- Collapse blank-line paragraph separators in passages while retaining their source coordinates.
+- Filter sentence candidates by paragraph position and regex, then review substantive meaning in context. Prefer 30–50 E5 tokens.
+- Remove the sentence completion, embedding, clustering and entropy stages. Passage segmentation still uses E5.
+
 ## v2.1 — 2026-10-28
 
 - Review one paragraph candidate per unresolved parent per round; try whole natural paragraphs before excerpts, stop at the first usable hit. Agents receive only the current candidate; exports retain the full parent passage.
