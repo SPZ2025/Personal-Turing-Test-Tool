@@ -1,4 +1,4 @@
-"""APT cascade v3.1: compact passages, first acceptable paragraph, sentence review."""
+"""Select passages, paragraphs and sentences from chapter-level input."""
 from pathlib import Path
 from functools import lru_cache
 from collections import Counter
@@ -14,9 +14,8 @@ import incremental
 import sampling
 from source_utils import MIN_TOKENS, MAX_TOKENS, TARGET_TOKENS
 
-from source_utils import paragraphs, trim, clean_heading, map_spans, restore, overlap, text_key
+from source_utils import paragraphs, trim, map_spans, restore, overlap, text_key
 from source_utils import compact_blank_lines, source_excerpt
-from chapter_structure import structure, clean_chapter, subtract
 from sentence_utils import reject_sentence, sentence_spans
 from input_data import load_units
 from prompt_templates import LANGUAGES, template
@@ -79,6 +78,13 @@ def digest(value):
     return sha(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')))
 
 
+def code_file_hashes(path):
+    """Recognize both Git checkout line endings for the same source file."""
+    data = path.read_bytes()
+    lf = data.replace(b'\r\n', b'\n')
+    return {hashlib.sha256(version).hexdigest() for version in (data, lf, lf.replace(b'\n', b'\r\n'))}
+
+
 @lru_cache(maxsize=80000)
 def count(text):
     global COUNTER
@@ -98,18 +104,33 @@ def verify_protocol(run):
         assert sha(templates[stage]) == protocol['prompts'][stage], 'Prompt changed; use a new run.'
     assert hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest() == protocol['source_sha256'], 'Source changed.'
     assert hashlib.sha256(TOKENIZER.read_bytes()).hexdigest() == protocol['tokenizer_sha256'], 'Tokenizer changed.'
+    checksums = protocol['code_sha256'].copy()
     migration = None
-    for relative, expected in protocol['code_sha256'].items():
-        actual = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
-        if actual != expected and 'sampling' not in protocol:
+    if 'chapter_structure.py' in checksums:
+        # The public runner imported this module but never called it. Older
+        # checkpoints may omit it only for an explicitly approved runner.
+        migration = read(ROOT / 'tools/corpus_compatibility.json')
+        cleanup = migration['chapter_reader_cleanup']
+        assert checksums.pop('chapter_structure.py') in cleanup['retired_module'], 'Unknown chapter reader.'
+        assert sha((ROOT / 'pipeline.py').read_text(encoding='utf-8')) == cleanup['current_runner'], 'Code changed; use a new run.'
+        runner = checksums.pop('pipeline.py')
+        if runner not in cleanup['previous_runners']:
+            assert ('sampling' not in protocol and runner == migration['pairs']['pipeline.py'][0]
+                    and migration['sampling_sha256'] in code_file_hashes(ROOT / 'sampling.py')), 'Unknown previous runner.'
+    for relative, expected in checksums.items():
+        actual = code_file_hashes(ROOT / relative)
+        if expected in actual:
+            continue
+        if 'sampling' not in protocol:
             # Allow only the audited previous release -> this release transition.
             # Its runs keep the original E5 source, scope, selection, counts and prompts.
             if migration is None:
                 migration = read(ROOT/'tools/corpus_compatibility.json')
-            if (migration['pairs'].get(relative) == [expected,actual] and
-                    hashlib.sha256((ROOT/'sampling.py').read_bytes()).hexdigest() == migration['sampling_sha256']):
+            pair = migration['pairs'].get(relative)
+            if (pair and pair[0] == expected and pair[1] in actual
+                    and migration['sampling_sha256'] in code_file_hashes(ROOT / 'sampling.py')):
                 continue
-        assert actual == expected, 'Code changed; use a new run.'
+        raise AssertionError('Code changed; use a new run: ' + relative)
     return protocol
 
 
@@ -183,7 +204,7 @@ def review_prompt(protocol, stage):
 
 
 def corpus_code_files():
-    names = ('pipeline.py', 'incremental.py', 'input_data.py', 'chapter_structure.py',
+    names = ('pipeline.py', 'incremental.py', 'input_data.py',
              'sentence_utils.py', 'source_utils.py', 'prompt_templates.py', 'sampling.py')
     files = [ROOT / name for name in names]
     for package in ('segmentation_project', 'segmentation_split_toll'):
@@ -368,7 +389,7 @@ def stage_results(run, stage, require_all=True):
                 assert r['decision'] in ('keep', 'drop')
                 option = paragraph_options[r['candidate_id']]
                 parent = paragraph_parents[g['passage_id']]
-                assert parent.get('pool_reason') == 'duplicate' or parent['boundary_review']['decision'] != 'keep'
+                assert parent.get('pool_reason') in ('duplicate', 'over_quota') or parent['boundary_review']['decision'] != 'keep'
                 assert option['passage_id'] == g['passage_id'] and option['text'] == g['text']
                 assert option['token_count'] == g['token_count'] == count(g['text'])
                 assert 100 <= g['token_count'] <= 300
@@ -705,7 +726,7 @@ def finalize(run):
     sampling.finish(sys.modules[__name__],run,'reviewed',{'passages':ps,'paragraphs':fs,'sentences':chosen},registry)
     names = ['# APT 三层语料', '', '| 类型 | 最终数量 |', '|---|---:|']
     names += [f'| {kind} | {n} |' for kind, n in counts.items()]
-    names += ['', f"切分共{passage_stats['N']}条passage，篇幅基准通过{passage_stats['K']}条，按目标去重后保留{len(ps)}条。",
+    names += ['', f"共有 {passage_stats['N']} 个篇幅候选，{passage_stats['K']} 个通过边界审核。去重并应用作者配额后，保留 {len(ps)} 个篇幅。",
         f"paragraph中{paragraph_stats['whole_natural_paragraphs']}条为完整自然段，{len(fs) - paragraph_stats['whole_natural_paragraphs']}条为段内连续句子截取；{paragraph_stats['preferred_100_200']}条处于优先的100–200 tokens范围。",
         'paragraph逐项审核，完整自然段优先，找到第一条合格且不冲突的选项即停止；每个父篇幅最多一条；100–300 E5 tokens，偏好100–200，完整自然段优先；context为所在完整passage。',
         'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父级文本作为背景保留，不在最终passages.jsonl目标表中。',
@@ -715,7 +736,7 @@ def finalize(run):
         '三类目标之间不重叠，不含规范化相同或包含文本，背景允许复用。',
         'source_spans为原unit.text的0基、左闭右开字符区间，顺序拼接可精确恢复原文。context_source_spans和paragraph_source_spans分别恢复两种背景。',
         '篇幅基准仅审核起止边界。段落和句子分别经过语义审核。',
-        '包内包含未通过passage、原文unit、split_status与分阶段审核汇总；完整候选、固定任务输入和原始agent响应另保留在本地运行目录。']
+        '包内附有未入选篇幅、原文章节、切分状态和各阶段的审核汇总。完整候选、审核输入与原始答卷保存在本地运行目录。']
     (run / 'README.md').write_text('\n'.join(names) + '\n', encoding='utf-8')
     author = verify_protocol(run)['author']
     source_units = [{'document_id': d['document_id'], 'scholar_id': d['scholar_id'],

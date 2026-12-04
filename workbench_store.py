@@ -281,6 +281,11 @@ _TASK_LABELS = {
     'conceptual_scope': '概念范围 / Conceptual scope', 'constraints': '写作要求 / Constraints',
 }
 
+_CONTEXT_FIELDS = {
+    'paragraphs': ('context', 'context_source_spans', '所在篇幅 / Source passage'),
+    'sentences': ('paragraph', 'paragraph_source_spans', '所在自然段 / Source paragraph'),
+}
+
 
 def _reading_copy(row):
     record = row['record']
@@ -294,6 +299,10 @@ def _reading_copy(row):
                 lines.extend(['', label, '\n'.join(value) if isinstance(value, list) else value])
     else:
         lines.extend(['', record['text']])
+        if row['kind'] in _CONTEXT_FIELDS:
+            field, _, label = _CONTEXT_FIELDS[row['kind']]
+            if record.get(field):
+                lines.extend(['', label, record[field]])
     if row['annotation']['note']:
         lines.extend(['', '审阅备注 / Review note', row['annotation']['note']])
     return '\n'.join(lines)
@@ -335,6 +344,10 @@ def _export_accepted(archive, config, engine, folder, notes):
             text = chapters[rec['unit_id']]['text']
             if restore(text, rec['source_spans']) != rec['text']:
                 raise ValueError('A kept item does not match the original at its recorded offsets')
+            if row['kind'] in _CONTEXT_FIELDS:
+                field, spans, _ = _CONTEXT_FIELDS[row['kind']]
+                if spans in rec and restore(text, rec[spans]) != rec.get(field):
+                    raise ValueError('The context of a kept item does not match its source coordinates')
         archive.writestr('source_units.jsonl', ''.join(_encoded(u)+'\n' for u in chapters.values()))
     archive.writestr('materials.jsonl', ''.join(_encoded(row)+'\n' for row in kept))
     archive.writestr('阅读材料 - Reading copy.txt', '\n\n────────\n\n'.join(_reading_copy(row) for row in kept)+'\n')

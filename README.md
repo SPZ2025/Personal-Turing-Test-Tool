@@ -25,7 +25,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
 ```
 
-双击项目文件夹里的 **`Start-Workbench.cmd`**。第一次启动会依次弹出两个选择框。
+双击项目文件夹里的 **`Start-Workbench.cmd`**。按上面三行命令安装后，启动器会自动找到 Python 和 E5 并打开工作台。如果你把它们放在其他目录，启动器会提示选择找不到的那一项。
 
 | 弹窗让你选什么 | 在刚才解压的项目文件夹里选什么 |
 |---|---|
@@ -69,7 +69,7 @@ python3 -m venv .venv
 ## 换成自己的书
 
 1. **准备章节。** 一章一个 UTF-8 的 `.txt` 文件，用章名命名，例如 `01 周日的阅览室.txt`。文件从正文开始，每个自然段另起一行，段间空行可留可不留。一篇独立文章也可以作为一个文件。Word、PDF 请先取出正文。章内的小节可用 Markdown 标题标出，篇幅和上下文会留在相应小节内。[可上传的 TXT 样例](examples/upload/chapter-01.zh.txt) · [Markdown 与 JSONL 样例](WORKBENCH.md#要准备什么文件)
-2. **导入并看预览。** 在 **「导入原文 → 选择文件」** 一次选中同一作者、同一作品的章节，填写书名和作者。确认预览中的章数、章名和正文正确，点 **「保存并选择生成方式」**。
+2. **导入并看预览。** 在 **「导入原文 → 选择文件」** 中选择或拖入同一作者、同一作品的章节，填写书名和作者。可以分批添加，用「上移」「下移」调整章序，选错的文件可单独移除。确认预览中的章数、章名和正文正确，点 **「保存并选择生成方式」**。
 3. **选择提取方式。** 在「提取语料」核对作品和作者，论文选「学术与论述」，小说选「小说与叙事」。按下表选一种模式，再点「开始提取」。以后从「提取记录」找回进度。
 
 | 提取方式 | 适合什么情况 | 会得到什么 |

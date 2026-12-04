@@ -1,4 +1,5 @@
 """Check language selection, frozen job text, and legacy run contracts."""
+import hashlib
 import io
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -45,6 +46,33 @@ class PromptLanguageTests(TestCase):
                     p.write(run / 'protocol.json', protocol)
                     with self.assertRaisesRegex(AssertionError, 'Prompt changed'):
                         p.verify_protocol(run)
+
+    def test_checkpoint_from_before_unused_chapter_reader_was_removed(self):
+        compatibility = p.read(p.ROOT / 'tools/corpus_compatibility.json')['chapter_reader_cleanup']
+        self.assertNotIn('chapter_structure.py', [path.name for path in p.corpus_code_files()])
+        source_hash = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        protocol = p.prompt_settings('academic', 'en')
+        protocol.update(policy=p.POLICY, source_sha256=source_hash, tokenizer_sha256=source_hash,
+                        sampling={'mode': 'pools'}, code_sha256={
+                            'pipeline.py': compatibility['previous_runners'][0],
+                            'chapter_structure.py': compatibility['retired_module'][0]})
+        run = self.root / 'previous-corpus'
+        with patch.object(p.input_data, 'SOURCE_FILE', self.source), patch.object(p, 'TOKENIZER', self.source):
+            p.write(run / 'protocol.json', protocol)
+            self.assertEqual(p.verify_protocol(run), protocol)
+            protocol['code_sha256']['chapter_structure.py'] = 'unknown'
+            p.write(run / 'protocol.json', protocol)
+            with self.assertRaisesRegex(AssertionError, 'Unknown chapter reader'):
+                p.verify_protocol(run)
+
+    def test_code_hashes_allow_checkout_line_endings_only(self):
+        file = self.root / 'module.py'
+        file.write_bytes(b'number = 1\r\n')
+        windows = p.code_file_hashes(file)
+        file.write_bytes(b'number = 1\n')
+        self.assertEqual(p.code_file_hashes(file), windows)
+        file.write_bytes(b'number = 2\n')
+        self.assertTrue(windows.isdisjoint(p.code_file_hashes(file)))
 
     def test_legacy_corpus_template_and_code_scope(self):
         protocol = {'genre': 'fiction'}

@@ -29,7 +29,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
 ```
 
-双击 `Start-Workbench.cmd`。首次弹窗先选项目里的 `.venv\Scripts\python.exe`，再选 `models\multilingual-e5-small` 文件夹。
+双击 `Start-Workbench.cmd`。启动器会自动找到刚安装的 Python 环境和 E5 模型。若提示手动选择，Python 选环境里的 `python.exe` 文件，模型选含 `tokenizer.json` 和权重的目录。
 
 **macOS 或 Linux**
 
@@ -46,7 +46,7 @@ python3 -m venv .venv
 
 工作台在你自己的电脑上运行。在 GitHub 仓库首页选 **Code → Download ZIP**，解压整个项目。首次使用请先完成[安装](#首次安装)。
 
-在 Windows 上，双击解压目录里的 **Start-Workbench.cmd**，按提示选择 Python 环境和本地 E5 模型。启动器会选一个可用端口，并在浏览器里打开工作台。**上传原文、生成、审阅和导出都在这个页面完成。** 如果浏览器没有自动打开，把启动窗口里显示的完整网址复制到浏览器。使用期间请保持启动窗口开启。
+在 Windows 上，双击解压目录里的 **Start-Workbench.cmd**，标准安装会自动识别 Python 环境和本地 E5 模型。启动器会选一个可用端口，并在浏览器里打开工作台。**上传原文、生成、审阅和导出都在这个页面完成。** 如果浏览器没有自动打开，把启动窗口里显示的完整网址复制到浏览器。使用期间请保持启动窗口开启。
 
 需要 Python 3.10+ 和 [项目依赖](requirements.txt)。工作台支持在其他平台运行，也可以自行指定模型、资料库与端口。
 
@@ -57,6 +57,8 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 从命令行启动时，打开终端打印的网址。上例手动指定了端口 `8000`。使用命令行时也可以暂时省略模型，先试上传和预检，或浏览已有结果。结束使用时，在启动窗口按 Ctrl+C。上传的原文、运行进度和标注保存在本机数据目录中，每个目录同时供一个工作台实例使用。
 
 ## 从输入到结果
+
+选择文件或将章节拖入导入区。多次添加的章节会合并在列表中。用「上移」「下移」调整章序，移除选错的文件，再核对预览并保存。审阅时，切换条目后回到同一条可以继续编辑备注。关闭或刷新网页前，请点击「保存备注」。
 
 1. 在「导入原文」载入准备好的材料，查看预览里的章名、章数和正文，再点「保存并选择生成方式」。也可以从首页点「用示例体验」。
 2. 在「提取语料」选择作者和文体。选「快速提取」会生成篇幅、段落和句子候选，供你自己挑选。选「逐项审核」会先审篇幅，再审剩余材料里的段落和句子。

@@ -10,6 +10,7 @@ import shutil
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import review_client
+from start_workbench import configured_model
 import workbench_store as artifacts
 from workbench_service import ApiError, Workbench, allow_fields, choice, fingerprint, integer, read, workspace_lock
 from workbench_spec import specification
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 64 * 1024 * 1024
 MAX_JSON = 8 * 1024 * 1024
 ASSETS = {'/': ('workbench.html','text/html'), '/workbench_ui.js': ('workbench_ui.js','text/javascript'),
+          '/library-desk.webp': ('docs/images/library-desk.webp','image/webp'),
           '/examples/upload/chapter-01.zh.txt': ('examples/upload/chapter-01.zh.txt','text/plain'),
           '/examples/upload/chapter-01.en.txt': ('examples/upload/chapter-01.en.txt','text/plain'),
           '/ui_language.js': ('ui_language.js','text/javascript'), '/docs': ('workbench_docs.html','text/html'),
@@ -122,7 +124,9 @@ def make_handler(app, provider=None):
                 return values[0]
             if method=='GET' and path in ASSETS:
                 name, mime=ASSETS[path]
-                return self.send_data((ROOT/name).read_bytes(),mime=mime+'; charset=utf-8')
+                if mime.startswith('text/') or mime == 'application/x-ndjson':
+                    mime += '; charset=utf-8'
+                return self.send_data((ROOT/name).read_bytes(), mime=mime)
             if method=='GET' and path=='/openapi.json':
                 return self.send_data(specification())
             prefix = '/api/v1/'
@@ -223,7 +227,7 @@ def make_handler(app, provider=None):
                 if tail[2:]==['execute'] and method=='POST':
                     allow_fields(self.body(optional=True),())
                     if not provider:
-                        raise ApiError(409,'model_service_unconfigured','Configure --endpoint and --model at startup.')
+                        raise ApiError(409,'model_service_unconfigured','Open the model settings on the review page to connect a model.')
                     job=next((j for j in app.pending(rid) if j['id']==jid),None)
                     if job is None:
                         raise ApiError(409,'not_pending','The job is not pending.')
@@ -313,7 +317,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--data-dir',type=Path,default=Path.home()/'.apt-bench'/'workbench')
     parser.add_argument('--port',type=int,default=8000)
-    parser.add_argument('--model-path',type=Path,default=os.environ.get('APT_E5_MODEL_PATH'))
+    parser.add_argument('--model-path',type=Path,
+                        help='Local E5 folder; defaults to APT_E5_MODEL_PATH or models/multilingual-e5-small')
     parser.add_argument('--endpoint',help='Optional complete Chat Completions URL')
     parser.add_argument('--model',help='Model served by the endpoint')
     parser.add_argument('--key-env',help='Name of environment variable for the optional service credential')
@@ -322,7 +327,7 @@ def main():
         parser.error('Supply --endpoint and --model together; --key-env must name an existing credential.')
     provider=dict(endpoint=a.endpoint,model=a.model,key=os.environ.get(a.key_env) if a.key_env else None) if a.endpoint else None
     with workspace_lock(a.data_dir):
-        app=Workbench(a.data_dir,a.model_path)
+        app=Workbench(a.data_dir,a.model_path or configured_model())
         try:
             with ThreadingHTTPServer(('127.0.0.1',a.port),make_handler(app,provider)) as server:
                 print(f'http://127.0.0.1:{server.server_port}/',flush=True)

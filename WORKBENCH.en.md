@@ -29,7 +29,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
 ```
 
-Double-click `Start-Workbench.cmd`. In the two dialogs, select the project's `.venv\Scripts\python.exe` and then the `models\multilingual-e5-small` folder.
+Double-click `Start-Workbench.cmd`. The launcher finds the Python environment and model installed above. If prompted, choose the environment’s `python.exe` file or the E5 directory containing `tokenizer.json` and the model weights.
 
 **macOS or Linux**
 
@@ -57,6 +57,8 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 When you run the command, open the address printed in the terminal. The example above requests port `8000`. You can also omit the model when launching from the command line to try uploading, previewing inputs or browsing existing results. Press Ctrl+C in the launcher or terminal window when you finish. Uploaded texts, run progress and annotations are saved in your local data directory. Each directory serves one running workbench at a time.
 
 ## Using the workspace
+
+Choose chapter files or drop them onto the import form. Add files in batches, move chapters up or down, or remove a file before saving. During review, you can switch items and return to a note you were editing in the same tab. Click **Save note** before refreshing or closing the page.
 
 1. Open **Import texts** and load your source. Check the chapter titles, chapter count and text in the preview, then choose **Save and choose extraction method**. You can also start with **Try a sample** from the workspace.
 2. Choose an author and genre. **Quick extraction** produces passages, paragraphs and sentences for you to review. **Reviewed extraction** reviews passages first and then selects paragraphs and sentences from the remaining material.

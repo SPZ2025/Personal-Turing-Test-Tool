@@ -5,13 +5,14 @@
   const language = makeLanguageControl(refreshLanguage);
   const enc = encodeURIComponent;
   const drafts = new Map();
+  const noteDrafts = new Map();
   let current;
 
   function refreshLanguage() {
     document.querySelectorAll('[data-zh][data-en]').forEach(n => {
       n.textContent = n.dataset[language.code];
     });
-    document.title = 'APT-Bench · ' + (workspace.querySelector('h1')?.textContent ||
+    document.title = 'Personal Turing Test · ' + (workspace.querySelector('h1')?.textContent ||
       language.text('语料工作台', 'Corpus workbench'));
   }
   function node(tag, cls, ...children) {
@@ -266,12 +267,17 @@
     if(query)form.append(link(T('清除','Clear'),dest('')));
     const feedback=notice(), example=button(T('用示例体验','Try a sample'));
     activate(ctx,example,feedback,()=>openExample(ctx,works));
-    const head=heading(T('我的文库','My library'),actions(example,link(T('导入原文','Import text'),href(['datasets']),'button primary')));
+    const importLink=link(T('导入原文','Import text'),href(['datasets'],{method:'files'}),'button');
+    const head=heading(T('我的文库','My library'));
     if(!works.length){
-      show(ctx,head,feedback,node('div','empty-library',bookSpine(),node('h2','',T('文库中还没有作品','Your library is empty')),
-        node('p','',T('从上方导入自己的文字，或打开示例体验一次提取。','Import a text above, or try a sample to explore your first extraction.')),workflowStrip(0)));
+      example.classList.add('primary');
+      show(ctx,head,node('div','empty-library',bookSpine(),node('h2','',T('从三章示例开始','Start with three sample chapters')),
+        node('p','',T('试着从随附的图书馆手记里选出一句话，在原章中找到它，再导出自己的选集。也可以直接导入自己的书。','Choose a sentence from the bundled library field notes, find it in its chapter and export your selection. Or start with a book of your own.')),
+        actions(example,importLink),feedback,workflowStrip(0)));
       return;
     }
+    importLink.classList.add('primary');
+    head.append(actions(example,importLink));
     const list=node('div','collection-table'), details=node('section','collection-detail');
     list.append(node('div','collection-head',node('span','',T('作品与作者','Work and author')),node('span','',T('章节','Chapters'))));
     function bookSpine(){const icon=node('span','book-icon');icon.setAttribute('aria-hidden','true');return icon;}
@@ -382,10 +388,13 @@
     file.accept = '.txt,.md,.markdown,.jsonl,.ndjson';
     const meta = node('div','fields',field(T('作品或文章标题','Work or article title'),title),field(T('作者','Author'),author));
     const pasteField = field(T('章节正文','Chapter text'),body);
-    const fileField = field(T('本地文件','Local files'),file);
+    const fileField = field(T('选择或拖入章节文件','Choose or drop chapter files'),file);
+    const fileZone = node('div','file-drop-zone',fileField,
+      node('small','muted',T('可以分次添加。按列表顺序导入章节。','You can add files in batches. Chapters are imported in the order listed.')));
+    const fileList = node('div','stack');
     const formatHelp = node('p','muted',T('选择同一作者、同一作品的 UTF-8 .txt、.md 或 .markdown 文件，每个文件一章，文件名作为章名。已有 .jsonl 或 .ndjson 时请单独选一个。',
       'Select UTF-8 .txt, .md or .markdown chapters of one work by the same author. Each filename becomes a chapter title. For .jsonl or .ndjson, select one file on its own.'));
-    const fileArea = stack(formatHelp,fileField);
+    const fileArea = stack(formatHelp,fileZone,fileList);
     const paragraphHelp = node('p','muted',T('每个自然段另起一行即可，也支持空行和 Markdown 小标题。若 PDF 把同段折成多行，请先接回原段。',
       'Start each paragraph on a new line. Blank lines and Markdown headings also work. Rejoin lines wrapped by a PDF before import.'));
     const preview = node('div','import-preview');
@@ -397,8 +406,10 @@
       disclosure('准备文件与下载样例','Prepare files and download samples',fileInstructions()),
       fileArea,meta,pasteField,paragraphHelp,preview,actions(submit,sample),feedback);
     const isPasted = () => paste.control.checked;
-    const isStructured = () => !isPasted() && file.files.length === 1 && /\.(?:jsonl|ndjson)$/i.test(file.files[0].name);
+    let selectedFiles = [];
+    const isStructured = () => !isPasted() && selectedFiles.length === 1 && /\.(?:jsonl|ndjson)$/i.test(selectedFiles[0].name);
     const decoder = new TextDecoder('utf-8',{fatal:true});
+    const contents = new WeakMap();
     const limit = health.max_upload_bytes;
     let fileState, readError, pending = Promise.resolve(), selection = 0, previousSuggestion = '';
     function refreshMode() {
@@ -410,9 +421,9 @@
       body.required = isPasted();
       body.disabled = !isPasted();
       fileArea.hidden = isPasted();
-      file.required = !isPasted();
+      file.required = !isPasted() && !selectedFiles.length;
       file.disabled = isPasted();
-      preview.hidden = isPasted() || !file.files.length;
+      preview.hidden = isPasted() || !selectedFiles.length;
       paragraphHelp.hidden = structured;
       feedback.replaceChildren();
     }
@@ -427,25 +438,31 @@
         excerpt.textContent = clip + (clip.length<row.text.length ? '…' : '');
       }
       update(); picker.onchange = update;
-      preview.replaceChildren(node('p','muted',T('已读入 '+records.length+' 章','Loaded '+records.length+' chapter'+(records.length===1?'':'s'))),more);
+      preview.replaceChildren(node('p','file-preview-count',T('已读入 '+records.length+' 章','Loaded '+records.length+' chapter'+(records.length===1?'':'s'))),more);
     }
     async function readSelection() {
       const ticket = ++selection;
-      const files = Array.from(file.files);
+      const files = selectedFiles.slice();
       fileState = null; readError = null;
       preview.replaceChildren();
       refreshMode();
       if (!files.length) return;
       try {
-        if (files.reduce((sum,f)=>sum+f.size,0)>limit) throw formFailure('所选文件合计过大，请分批导入。','The selected files exceed the upload limit. Import a smaller batch.');
-        if (files.some(f=>!/\.(?:txt|md|markdown|jsonl|ndjson)$/i.test(f.name))) throw formFailure('请选择 TXT、Markdown 或 JSONL 文件。','Choose TXT, Markdown or JSONL files.');
+        if (files.reduce((sum,f)=>sum+f.size,0)>limit) throw formFailure('所选文件超过 '+(limit/1048576).toFixed(1)+' MiB 上限，请移除部分文件后分批导入。','This selection exceeds the '+(limit/1048576).toFixed(1)+' MiB limit. Remove some files and import them later.');
+        const unsupported=files.find(f=>!/\.(?:txt|md|markdown|jsonl|ndjson)$/i.test(f.name));
+        if (unsupported) throw formFailure(unsupported.name+'：请移除此文件，另存为 UTF-8 TXT 或 Markdown 后再添加。',unsupported.name+': Remove this file and save it as UTF-8 TXT or Markdown before adding it again.');
         if (!isStructured() && files.some(f=>/\.(?:jsonl|ndjson)$/i.test(f.name))) throw formFailure('章节数据文件请单独导入，不与其他文件混选。','Import a chapter data file on its own.');
         preview.replaceChildren(node('p','muted',T('正在读取原文…','Reading source text…')));
         const rows = [];
         for (const f of files) {
           let text;
-          try { text=decoder.decode(await f.arrayBuffer()); }
-          catch (_) { throw formFailure(f.name+'：请另存为 UTF-8 编码后再导入。',f.name+': Save the file as UTF-8 and try again.'); }
+          try {
+            if(!contents.has(f))contents.set(f,f.arrayBuffer().then(bytes=>decoder.decode(bytes)));
+            text=await contents.get(f);
+          } catch (_) {
+            contents.delete(f);
+            throw formFailure(f.name+'：无法以 UTF-8 读取，请确认文件可用并以 UTF-8 另存。',f.name+': Could not read this file as UTF-8. Check that it is accessible and save it as UTF-8.');
+          }
           if (ticket !== selection || ctx.controller.signal.aborted) return;
           if (isStructured()) {
             for (const [index,line] of text.split('\n').entries()) {
@@ -454,9 +471,8 @@
               try { record = JSON.parse(line); }
               catch (_) { throw formFailure('第 '+(index+1)+' 行读取失败。请检查章节文件，或切换到粘贴原文。',
                 'Line '+(index+1)+' could not be read. Check the chapter file or paste your source text.'); }
-              if (!record || ['scholar_id','document_id','document_title','unit_id','unit_title','text'].some(k=>typeof record[k] !== 'string' || !record[k].trim())) {
-                throw formFailure('第 '+(index+1)+' 行缺少完整的章节信息。','Line '+(index+1)+' is missing chapter information.');
-              }
+              const missing=['scholar_id','document_id','document_title','unit_id','unit_title','text'].filter(k=>typeof record?.[k] !== 'string' || !record[k].trim());
+              if (missing.length) throw formFailure('第 '+(index+1)+' 行需要填写 '+missing.join('、')+'。','Line '+(index+1)+' needs a nonempty value for '+missing.join(', ')+'.');
               rows.push({...record,importLine:index+1});
             }
           } else {
@@ -477,13 +493,67 @@
         preview.replaceChildren(node('p','error',error.message));
       }
     }
-    file.onchange = () => { pending = readSelection(); };
+    function changedFiles(index=0) {
+      fileList.replaceChildren();
+      if (selectedFiles.length) {
+        const picker=select('selected_file',selectedFiles.map((f,i)=>option(String(i),(i+1)+'. '+f.name)));
+        picker.value=String(Math.min(index,selectedFiles.length-1));
+        const tools=actions();
+        if (selectedFiles.length>1) {
+          const up=button(T('上移','Move up')),down=button(T('下移','Move down'));
+          function move(step) {
+            const from=Number(picker.value),to=from+step;
+            if(to<0 || to>=selectedFiles.length)return;
+            [selectedFiles[from],selectedFiles[to]]=[selectedFiles[to],selectedFiles[from]];
+            changedFiles(to);
+            fileList.querySelector('select').focus();
+          }
+          up.onclick=()=>move(-1);down.onclick=()=>move(1);
+          function updateOrderButtons() {
+            up.disabled=picker.selectedIndex===0;down.disabled=picker.selectedIndex===selectedFiles.length-1;
+          }
+          picker.onchange=updateOrderButtons;updateOrderButtons();
+          tools.append(up,down);
+        }
+        const remove=button(T('移除文件','Remove file'));
+        remove.onclick=()=>{
+          const index=Number(picker.value);
+          selectedFiles.splice(index,1);
+          changedFiles(index);
+          (fileList.querySelector('select')||file).focus();
+        };
+        tools.append(remove);fileList.append(field(T('已选文件','Selected files'),picker),tools);
+      }
+      pending=readSelection();
+    }
+    function addFiles(incoming) {
+      if (!incoming.length) return;
+      const names=new Set(selectedFiles.map(f=>f.name));
+      let duplicate;
+      for (const f of incoming) {
+        if (names.has(f.name)) { duplicate=f.name; continue; }
+        names.add(f.name);
+        selectedFiles.push(f);
+      }
+      changedFiles();
+      if (duplicate) feedback.replaceChildren(T('已跳过同名文件 '+duplicate+'。要替换它，请先在已选文件中移除。','Skipped a duplicate filename: '+duplicate+'. Remove the selected copy first to replace it.'));
+    }
+    file.onchange = () => {
+      addFiles(Array.from(file.files));
+      file.value='';
+    };
+    fileZone.ondragover=e=>{e.preventDefault();fileZone.dataset.dragging='true';};
+    fileZone.ondragleave=e=>{if(!fileZone.contains(e.relatedTarget))delete fileZone.dataset.dragging;};
+    fileZone.ondrop=e=>{
+      e.preventDefault(); delete fileZone.dataset.dragging;
+      addFiles(Array.from(e.dataTransfer.files));
+    };
     paste.control.onchange = upload.control.onchange = () => {
       refreshMode();
-      if (!isPasted() && file.files.length) pending = readSelection();
+      if (!isPasted() && selectedFiles.length) pending = readSelection();
       else selection++;
     };
-    if(ctx.query.get('method')==='files')upload.control.checked=true;else paste.control.checked=true;
+    if(ctx.query.get('method')==='paste')paste.control.checked=true;else upload.control.checked=true;
     refreshMode();
     activate(ctx,sample,feedback,()=>openExample(ctx,library.items));
     activate(ctx,submit,feedback,async () => {
@@ -495,14 +565,14 @@
       if (isPasted() && !body.value.trim()) throw formFailure('请先粘贴章节正文。','Paste the chapter text first.');
       const chapters = isPasted() ? [{unit_title:book,text:body.value}] : fileState;
       let source;
-      if (structured) source = file.files[0];
+      if (structured) source = selectedFiles[0];
       else {
         const docID = crypto.randomUUID();
         source = new Blob(chapters.map((row,i)=>JSON.stringify({scholar_id:authorName,document_id:docID,document_title:book,
           unit_id:docID+'-'+(i+1),unit_title:row.unit_title,text:row.text})+'\n'),{type:'application/x-ndjson'});
       }
       if (source.size>limit) throw formFailure('正文超过上传限制，请分成较小的作品。','The text exceeds the upload limit. Split it into smaller works.');
-      const name = structured ? file.files[0].name : book.replace(/[\\/]/g,'／');
+      const name = structured ? selectedFiles[0].name : book.replace(/[\\/]/g,'／');
       let dataset;
       try {
         dataset = await api('/datasets?'+new URLSearchParams({name}),{method:'POST',headers:{'Content-Type':'application/x-ndjson'},body:source});
@@ -567,11 +637,12 @@
       sourceInfo.replaceChildren(T('此次提取将使用该作者的 '+a.chapters+' 章原文，共 '+a.paragraphs+' 个自然段。',
         'Using '+a.chapters+' source chapter'+(a.chapters===1?'':'s')+' and '+a.paragraphs+' paragraph'+(a.paragraphs===1?'':'s')+' by this author.'));
     }
-    function listAuthors() {
+    function listAuthors(preferred) {
       author.replaceChildren(...Object.keys(selected().authors).map(a=>option(a,friendlyAuthor(a))));
+      if (typeof preferred==='string' && Object.hasOwn(selected().authors,preferred)) author.value=preferred;
       describe();
     }
-    listAuthors(); ds.onchange = listAuthors; author.onchange = describe;
+    listAuthors(ctx.query.get('author')); ds.onchange=()=>listAuthors(); author.onchange = describe;
     const genre = select('genre',[option('academic','学术与论述','Academic and argumentative'),option('fiction','小说与叙事','Fiction and narrative')]);
     if (ctx.query.get('genre')==='fiction') genre.value='fiction';
     const quick = choiceCard('mode','pools',T('快速提取','Quick extraction'),
@@ -580,7 +651,8 @@
       T('先审核篇幅，再从剩余原文中挑选段落和句子。通过的篇幅可用于生成写作任务。',
         'Review passages first, then select paragraphs and sentences from the remaining text. Accepted passages can become writing tasks.'));
     if(ctx.query.get('mode')==='reviewed')reviewed.control.checked=true;else quick.control.checked=true;
-    const prompt = promptSelect(language.code);
+    const requestedLanguage=ctx.query.get('prompt_language');
+    const prompt = promptSelect(['en','zh'].includes(requestedLanguage)?requestedLanguage:language.code);
     const options = node('details','',node('summary','',T('调整筛选选项','Selection options')),
       node('div','fields',field(T('审核语言','Review language'),prompt)));
     const reviewInfo = node('p','muted',health.model_service ?
@@ -599,8 +671,15 @@
     }
     quick.control.onchange=reviewed.control.onchange=updateMode;
     updateMode();
-    const requirement = health.model_ready ? null : node('p','error',
-      T('本机尚未设置切分模型。请按启动指南设置本地模型，然后刷新本页。','The local text segmentation model needs to be set up. Follow the setup guide, then refresh this page.'));
+    const requirement = health.model_ready ? null : panel(node('h2','',T('启动时选一下切分模型','Choose the extraction model at startup')),
+      node('p','',T('作品已经保存在文库。用项目内的 multilingual-e5-small 模型文件夹重新启动工作台，然后从文库打开这部作品继续提取。','Your work is saved in the library. Restart the workbench with your multilingual-e5-small folder, then open this work in the library to continue.')),
+      node('p','muted',T('Windows 启动器会提示选择模型文件夹。终端启动时使用 --model-path 指定目录。首次下载模型的命令在安装说明里。','The Windows launcher can prompt for the model folder. From a terminal, pass the directory with --model-path. The installation guide includes the first-time download command.')),
+      link(T('打开安装说明','Open installation guide'),'https://github.com/SPZ2025/Personal-Turing-Test-Tool#快速开始','setup-guide'));
+    if (requirement) {
+      const guide=requirement.querySelector('a');
+      guide.target='_blank';guide.rel='noopener noreferrer';
+      guide.href=language.code==='en'?'https://github.com/SPZ2025/Personal-Turing-Test-Tool/blob/main/README.en.md#quick-start':guide.href;
+    }
     submit.disabled = !health.model_ready;
     const form = node('form','stack',
       panel(node('h2','',T('选择原文','Choose the source')),
@@ -962,8 +1041,18 @@
   async function jobsPage(ctx,id) {
     const [run,jobs,health,conn]=await Promise.all([get(ctx,runPath(id)),get(ctx,runPath(id,'/jobs')),get(ctx,'/health'),get(ctx,'/model-connection')]);
     if (!jobs.items.length) {
+      const controls=actions(),feedback=notice();
+      if(run.status==='waiting_review'){
+        const resume=button(T('检查并继续','Check and continue'),true);
+        activate(ctx,resume,feedback,async()=>{
+          await api(runPath(id,'/resume'),{method:'POST',json:{}});
+          navigate(ctx,homeRun(id));
+        });
+        controls.append(resume);
+      }
+      controls.append(link(T('查看生成进度','Check progress'),homeRun(id),'button'));
       show(ctx,runBack(id),heading(T('待处理材料','Pending work')),panel(T('当前没有待处理材料。','There is nothing waiting for review.'),
-        link(T('查看生成进度','Check progress'),homeRun(id),'button')));return;
+        controls,feedback));return;
     }
     const selected=jobs.items.find(j=>j.id===ctx.query.get('job')) || jobs.items[0];
     const packet=selected.packet, stage=selected.stage;
@@ -1104,9 +1193,11 @@
   }
   function annotate(ctx,id,kind,item,annotation,onSaved) {
     const labels=actions();labels.classList.add('review-choices');
-    const note=editText('note',false);note.rows=2;note.maxLength=12000;note.value=annotation?.note||'';
+    const path=runPath(id,'/annotations/'+enc(kind)+'/'+enc(item.id));
+    const note=editText('note',false);note.rows=2;note.maxLength=12000;
+    note.value=noteDrafts.get(path)??annotation?.note??'';
     const save=button(T('保存备注','Save note'));
-    const feedback=notice(), currentDecision=node('small','reading-count');
+    const feedback=notice(), currentDecision=node('small','reading-count'), draftStatus=node('small','muted');
     const controls=new Map();
     let decision=annotation?.decision, busy=false;
     function update() {
@@ -1115,14 +1206,19 @@
         b.disabled=busy;
       }
       note.disabled=busy;
-      save.disabled=busy||!decision||note.value===(annotation?.note||'');
+      const dirty=note.value!==(annotation?.note||'');
+      save.disabled=busy||!decision||!dirty;
+      draftStatus.hidden=!dirty;
+      if(dirty)draftStatus.replaceChildren(decision?T('备注尚未保存。切换条目后仍可在本标签页找回。','Unsaved note. You can return to it in this tab.'):
+        T('选择「保留」「待复核」或「排除」即可一起保存备注。','Choose Keep, Flag or Exclude to save this note with your decision.'));
       currentDecision.replaceChildren(decision?T(...decisions[decision]):T('尚未标记','Unmarked'));
     }
     async function persist(key) {
       if(busy||!key) return;
       busy=true;update();
       try {
-        annotation=await api(runPath(id,'/annotations/'+enc(kind)+'/'+enc(item.id)),{method:'PUT',json:{decision:key,note:note.value}});
+        annotation=await api(path,{method:'PUT',json:{decision:key,note:note.value}});
+        if(noteDrafts.get(path)===annotation.note)noteDrafts.delete(path);
         decision=annotation.decision;
         onSaved(annotation);
         feedback.replaceChildren(node('span','ok',T('已保存','Saved')));
@@ -1133,10 +1229,14 @@
       controls.set(key,b);labels.append(b);
     }
     save.onclick=()=>persist(decision);
-    note.oninput=()=>{feedback.replaceChildren();update();};
+    note.oninput=()=>{
+      if(note.value===(annotation?.note||''))noteDrafts.delete(path);
+      else noteDrafts.set(path,note.value);
+      feedback.replaceChildren();update();
+    };
     update();
     return node('section','review-sheet stack',node('div','row-end',node('h3','reading-label',T('我的审阅','My review')),currentDecision),
-      labels,field(T('审阅备注（可选）','Review note (optional)'),note),actions(save,feedback));
+      labels,field(T('审阅备注（可选）','Review note (optional)'),note),draftStatus,actions(save,feedback));
   }
   function renderItem(ctx,id,kind,item,annotation,dataset,onSaved) {
     const record=item.record;
@@ -1266,7 +1366,7 @@
         const passages=kind==='passages'&&!q&&!decision?page:await get(ctx,runPath(id,'/results/passages?limit=1'));
         if(passages.total)nextActions.append(link(T('从入选篇幅构题','Create writing tasks'),href(['runs',id,'tasks']),'button'));
       }else nextActions.append(link(T('逐项审核后生成写作任务','Start reviewed extraction for writing tasks'),
-        href(['new'],{dataset:cfg.dataset_id,genre:cfg.genre,mode:'reviewed'})));
+        href(['new'],{dataset:cfg.dataset_id,author:cfg.author,genre:cfg.genre,mode:'reviewed',prompt_language:cfg.prompt_language||language.code})));
     }
     const datasetId=cfg.dataset_id||(cfg.parent_run_id?(await get(ctx,runPath(cfg.parent_run_id))).config.dataset_id:null);
     const ds=datasetId?await get(ctx,'/datasets/'+enc(datasetId)):null;

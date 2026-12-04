@@ -13,6 +13,7 @@ import time
 import uuid
 
 from sampling import DENSITY
+from start_workbench import valid_model
 import workbench_engine as engine
 from workbench_store import Store
 
@@ -137,7 +138,7 @@ class Workbench:
                           key=lambda r: r['created_at'], reverse=True)
 
     def model_ready(self):
-        return bool(self.model and (self.model/'tokenizer.json').is_file())
+        return self.model is not None and valid_model(self.model)
 
     def change(self, run, status, error=None):
         run.update(status=status, error=error, updated_at=timestamp())
@@ -155,7 +156,7 @@ class Workbench:
             if author not in ds['authors']:
                 raise ValueError('Selected author is absent from the dataset')
             if not self.model_ready():
-                raise ApiError(409, 'model_not_configured', 'Start the workbench with --model-path or APT_E5_MODEL_PATH.')
+                raise ApiError(409, 'model_not_configured', 'Choose a local E5 folder containing tokenizer.json, config.json and the model weights.')
             return dict(kind=kind, dataset_id=did, author=author,
                         genre=choice(body.get('genre','academic'), ('academic','fiction'), 'genre'),
                         mode=choice(body.get('mode','pools'), ('pools','reviewed'), 'mode'),
@@ -285,14 +286,20 @@ class Workbench:
             except ValueError:
                 intent.unlink(missing_ok=True)
                 raise
-            except RuntimeError as error:
+            except (OSError, RuntimeError) as error:
                 self.change(run, 'interrupted', str(error)[-5000:])
                 raise
-            save(receipt,binding)
+            try:
+                save(receipt,binding)
+                if not self.pending(rid):
+                    self.change(run,'queued')
+                    self.pool.submit(self.drive,rid)
+            except (OSError, RuntimeError) as error:
+                self.change(run, 'interrupted', str(error)[-5000:])
+                raise
+            # Keep the intent until both the receipt and the next run state are
+            # durable. A restart can then reconcile an accepted final answer.
             intent.unlink(missing_ok=True)
-            if not self.pending(rid):
-                self.change(run,'queued')
-                self.pool.submit(self.drive,rid)
             return run
 
     def output(self, rid):

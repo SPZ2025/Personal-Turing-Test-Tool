@@ -55,6 +55,8 @@ class WorkbenchHTTPTests(TestCase):
         self.model.mkdir()
         # Only the corpus driver is replaced. Native fiction jobs need no tokenizer.
         (self.model / 'tokenizer.json').write_bytes(b'{}')
+        (self.model / 'config.json').write_bytes(b'{}')
+        (self.model / 'model.safetensors').write_bytes(b'fixture')
         self.start_service()
         self.addCleanup(self.stop_service)
 
@@ -122,6 +124,17 @@ class WorkbenchHTTPTests(TestCase):
         self.assertFalse(self.api('DELETE',path)['configured'])
         self.assertFalse(self.api('GET','/health')['model_service'])
 
+    def test_incomplete_model_cannot_start_an_extraction(self):
+        body = self.corpus_request()
+        (self.model/'model.safetensors').unlink()
+        (self.model/'model.safetensors.index.json').write_text(
+            json.dumps({'weight_map': {'fixture': 'part.safetensors'}}), encoding='utf-8')
+        self.assertFalse(self.api('GET', '/health')['model_ready'])
+        self.check_error('POST', '/runs', 409, 'model_not_configured', body=body)
+        self.assertEqual(self.api('GET', '/runs')['items'], [])
+        (self.model/'part.safetensors').write_bytes(b'fixture')
+        self.assertTrue(self.api('GET', '/health')['model_ready'])
+
     def test_isolated_training_export_is_separate_from_targets(self):
         with patch('workbench_service.engine.drive',side_effect=seed_reviewed_passage):
             run=self.api('POST','/runs',self.corpus_request('reviewed'),status=202)
@@ -172,6 +185,9 @@ class WorkbenchHTTPTests(TestCase):
         health = self.api('GET', '/health', headers={'Origin': origin})
         self.assertTrue(health['model_ready'])
         self.assertFalse(health['model_service'])
+        artwork, headers = self.request('GET', '/library-desk.webp')
+        self.assertEqual(headers['Content-Type'], 'image/webp')
+        self.assertEqual((artwork[:4], artwork[8:12]), (b'RIFF', b'WEBP'))
         spec, _ = self.request('GET', '/openapi.json')
         self.assertIn('post', spec['paths']['/api/v1/runs'])
         self.check_error('GET', '/health', 403, 'local_only', headers={'Host': 'example.invalid'})
@@ -288,6 +304,20 @@ class WorkbenchHTTPTests(TestCase):
         self.check_error('GET', endpoint, 404, 'not_found')
         self.assertEqual(self.api('PUT', endpoint, answer, headers=token), completed)
         self.check_error('PUT', endpoint, 409, 'already_submitted', headers=token, body=dict(answer, results=[]))
+
+    def test_restart_after_last_answer_before_run_is_queued(self):
+        path, job, answer = self.create_fiction_job()
+        run_id = path.rsplit('/', 1)[-1]
+        # The engine has accepted the result when the second pending check starts.
+        with patch.object(self.app, 'pending', side_effect=[[job], SystemExit('service stopped')]):
+            with self.assertRaises(SystemExit):
+                self.app.submit(run_id, job['id'], answer, None)
+        self.stop_service()
+        self.start_service()
+        self.assertEqual(self.api('GET', path)['status'], 'interrupted')
+        self.api('POST', path+'/resume', status=202)
+        finished = self.await_status(path, 'completed')
+        self.assertEqual(self.api('PUT', path+'/jobs/'+job['id'], answer), finished)
 
     def test_model_execution_failure_releases_lease_for_retry(self):
         provider = dict(endpoint='https://fixture.invalid/chat', model='fixture-model', key=None)

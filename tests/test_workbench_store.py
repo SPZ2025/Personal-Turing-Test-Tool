@@ -118,6 +118,28 @@ class StoreTests(unittest.TestCase):
             self.assertNotIn('audit/unrelated.jsonl', archive.namelist())
             self.assertNotIn('pools/passages.jsonl', archive.namelist())
 
+    def test_reading_copy_includes_original_context_and_checks_its_coordinates(self):
+        ds = self.store.upload(self.raw, 'chapters.jsonl')
+        cfg = dict(kind='corpus', mode='reviewed', author='A', dataset_id=ds['id'])
+        context = self.chapter['text']
+        for kind, field, span_field in [('paragraphs', 'context', 'context_source_spans'),
+                                        ('sentences', 'paragraph', 'paragraph_source_spans')]:
+            row = dict(sample_id='kept', unit_id='u', text='第二段。', source_spans=[[10,14]])
+            row.update({field: context, span_field: [[0, len(context)]]})
+            write_rows(self.engine/(kind+'.jsonl'), [row])
+            store.set_annotation(self.run, kind, 'kept', 'accept', '')
+        path = store.download(cfg, self.engine, self.run, 'accepted')
+        expected = path.read_bytes()
+        with ZipFile(path) as archive:
+            reading = archive.read('阅读材料 - Reading copy.txt').decode('utf-8')
+            self.assertIn('所在篇幅 / Source passage\n'+context, reading)
+            self.assertIn('所在自然段 / Source paragraph\n'+context, reading)
+
+        write_rows(self.engine/'sentences.jsonl', [dict(row, paragraph='Mismatched context.')])
+        with self.assertRaisesRegex(ValueError, 'context'):
+            store.download(cfg, self.engine, self.run, 'accepted')
+        self.assertEqual(path.read_bytes(), expected)
+
     def test_fiction_bindings_drafts_and_failed_refresh(self):
         cfg = dict(kind='tasks', genre='fiction', write=True)
         task = dict(schema_version='apt_fiction_task_v1', perspective='observer')

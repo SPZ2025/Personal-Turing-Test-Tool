@@ -115,6 +115,26 @@ class EngineAdapterTests(TestCase):
         saved, = self.run.glob('cascade_dataset.zip.interrupted-*')
         self.assertEqual(saved.read_bytes(), b'partial')
 
+    def test_paragraph_answer_from_over_quota_passage_is_accepted(self):
+        conf = self.prepare_protocol()
+        body = ' '.join(['detail'] * 110)
+        before, after = 'Opening.\n', '\nClosing.'
+        context = before + body + after
+        parent = dict(candidate_id='CP2', boundary_review={'decision': 'keep'}, pool_reason='over_quota',
+                      text=context, clean_start=0, clean_end=len(context), source_spans=[[0, len(context)]])
+        option = dict(option_id='PQ2', passage_id='CP2', text=body, token_count=110,
+                      complete_natural_paragraph=True, clean_start=len(before), clean_end=len(before)+len(body),
+                      source_spans=[[len(before), len(before) + len(body)]])
+        cascade.write_rows(self.run/'remaining_passages.jsonl', [parent])
+        cascade.write_rows(self.run/'paragraph_options.jsonl', [option])
+        group = dict(candidate_id='PQ2', passage_id='CP2', text=body, before=before, after=after,
+                     token_count=110, kind='whole')
+        cascade.make_jobs(self.run, 'paragraph', [group])
+        job, = engine.jobs(conf, self.run)
+        answer = dict(candidate_id='PQ2', input_hash=group['input_hash'], decision='keep', reason='fixture')
+        engine.submit(conf, self.run, job['id'], {'results': [answer]})
+        self.assertEqual(engine.jobs(conf, self.run), [])
+
     def test_surviving_worker_serializes_another_process(self):
         command = ('import sys; from pathlib import Path; import workbench_engine as e; '
                    'print("started",flush=True)\nwith e._worker_lock(Path(sys.argv[1])): print("acquired")')

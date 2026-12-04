@@ -46,16 +46,35 @@ def running_url(settings):
 
 
 def valid_model(path):
-    return (path.is_dir() and (path / "tokenizer.json").is_file()
-            and (path / "config.json").is_file()
-            and any((path / name).is_file() for name in
-                    ("model.safetensors", "pytorch_model.bin", "model.safetensors.index.json",
-                     "pytorch_model.bin.index.json")))
+    """Check the files needed by the local E5 loader without loading the model."""
+    if not path.is_dir() or not all((path / n).is_file() for n in ("tokenizer.json", "config.json")):
+        return False
+    for name in ("model.safetensors", "pytorch_model.bin"):
+        if (path / name).is_file():
+            return True
+        index = path / (name + ".index.json")
+        if index.is_file():
+            try:
+                shards = set(json.loads(index.read_text(encoding="utf-8"))["weight_map"].values())
+                if shards and all(isinstance(s, str) and s and (path / s).is_file() for s in shards):
+                    return True
+            except (OSError, ValueError, KeyError, AttributeError, TypeError):
+                continue
+    return False
+
+
+def configured_model(previous=None):
+    project_model = Path(__file__).resolve().parent / "models" / "multilingual-e5-small"
+    for candidate in (os.environ.get("APT_E5_MODEL_PATH"), project_model, previous):
+        if isinstance(candidate, (str, Path)) and candidate and valid_model(Path(candidate)):
+            return Path(candidate).resolve()
+    return None
 
 
 def choose_model(previous):
-    if isinstance(previous, str) and previous and valid_model(Path(previous)):
-        return Path(previous)
+    model = configured_model(previous)
+    if model is not None:
+        return model
     # Windows Forms works even in Python environments without Tcl/Tk.
     dialog = (
         "Add-Type -AssemblyName System.Windows.Forms; "

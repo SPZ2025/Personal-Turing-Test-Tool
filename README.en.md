@@ -25,7 +25,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
 ```
 
-Double-click **Start-Workbench.cmd** and make two selections when prompted.
+Double-click **Start-Workbench.cmd**. With the setup above, it finds Python and E5 and opens the workbench. If you keep either one elsewhere, the launcher may ask you to locate it.
 
 1. **Python environment** — Select the file `.venv\Scripts\python.exe` inside the extracted project.
 2. **Local model folder** — Select the folder `models\multilingual-e5-small` created by the third command. Inside it you should see `config.json`, `tokenizer.json` and `model.safetensors` among the downloaded files.
@@ -66,7 +66,7 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
 
-Under **Import texts → Choose files**, select the chapters of one work by one author. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**. Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
+Under **Import texts → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**. Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
 
 | Mode | What you get |
 |---|---|
