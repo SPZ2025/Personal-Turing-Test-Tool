@@ -44,7 +44,9 @@ Open the address printed in the terminal. Once you have the environment and mode
 
 ## Start the workbench
 
-On Windows, extract the whole package and double-click **Start-Workbench.cmd**. The first time, select the `python.exe` of your prepared environment and your local `multilingual-e5-small` model folder. The launcher remembers these choices and opens your browser. Keep the launcher window open while working. Press Ctrl+C in that window to stop.
+The workbench runs on your own computer. On the GitHub repository home page, choose **Code → Download ZIP** and extract the project. On your first run, follow the [setup instructions](#first-time-setup).
+
+On Windows, double-click **Start-Workbench.cmd** in the extracted folder and select your Python environment and local E5 model when prompted. The launcher selects an available port and opens the workbench in your browser. **Use that page to upload texts, run extractions, review results and export them.** If the browser does not open automatically, copy the full address from the launcher window into your browser. Keep the launcher window open while working.
 
 Use Python 3.10+ with the [project dependencies](requirements.txt). On other platforms, or to choose your own workspace and port, run the following command.
 
@@ -52,7 +54,7 @@ Use Python 3.10+ with the [project dependencies](requirements.txt). On other pla
 python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir "./data/workbench" --port 8000
 ```
 
-Open [the workbench](http://127.0.0.1:8000/) for the complete upload, run, review and export workflow. The [offline request explorer](http://127.0.0.1:8000/docs) executes real requests, and the [OpenAPI 3.1 document](http://127.0.0.1:8000/openapi.json) describes the contracts for other clients. All assets ship locally. Each server owns one data directory and listens on loopback.
+When you run the command, open the address printed in the terminal. The example above requests port `8000`. You can also omit the model when launching from the command line to try uploading, previewing inputs or browsing existing results. Press Ctrl+C in the launcher or terminal window when you finish. Uploaded texts, run progress and annotations are saved in your local data directory. Each directory serves one running workbench at a time.
 
 ## Using the workspace
 
@@ -69,6 +71,8 @@ Count the E5 body-text tokens of the selected author in this input. Each 500,000
 Open progress for actual counts and the separate download of training chapters. The ZIP contains the reserve JSONL and a sampling report. Chapters outside the extraction window are checked against exposed targets, contexts and paragraphs for normalized exact matches within this author's input. Exclusions can reduce the usable reserve below half. Check for cross-author copies, near duplicates or overlapping versions when combining different inputs. The reserve is source text for RAG or LoRA; a further split between these uses is up to the researcher. Earlier runs retain their frozen rules.
 
 ## API
+
+To try an API call, open **Advanced tools → API explorer** in the sidebar of the running workbench. You can send a request and inspect the response there. To use the API from your own program, select **OpenAPI 3.1 JSON** at the top of the explorer for the request parameters and response formats.
 
 The prefix is `/api/v1`. Upload raw UTF-8 JSONL bytes using `POST /datasets?name=chapters.jsonl` with `application/x-ndjson`. The maximum upload size is published at `GET /health`. Other writes expect JSON. For example:
 
