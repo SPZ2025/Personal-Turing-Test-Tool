@@ -1,0 +1,305 @@
+"""Loopback coverage of the HTTP contract with private, synthetic corpus records."""
+from hashlib import sha256
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from io import BytesIO
+import json
+from pathlib import Path
+from threading import Event, Thread
+import time
+from unittest import TestCase
+from unittest.mock import patch
+from urllib.parse import quote
+from zipfile import ZipFile
+
+from test_pipeline import TemporaryDirectory
+from workbench import make_handler
+import workbench_service as service
+
+
+CHAPTER = dict(scholar_id='fixture', document_id='d1', document_title='Book',
+               unit_id='章/一', unit_title='Chapter', text='One paragraph.\n\n第二段。')
+CHAPTER_BYTES = (json.dumps(CHAPTER, ensure_ascii=False) + '\n').encode()
+NDJSON = {'Content-Type': 'application/x-ndjson'}
+POOL_ROWS = [dict(candidate_id='CP1', chapter_title='Passage', text='One paragraph.',
+                  unit_id=CHAPTER['unit_id'], source_spans=[[0,14]]),
+             dict(candidate_id='CP2', chapter_title='Passage', text='第二段。',
+                  unit_id=CHAPTER['unit_id'], source_spans=[[16,20]])]
+
+
+def make_pool_outputs(config, engine_dir, source, model):
+    pools = engine_dir / 'pools'
+    pools.mkdir(parents=True)
+    (pools / 'passages.jsonl').write_text(
+        ''.join(json.dumps(row) + '\n' for row in POOL_ROWS), encoding='utf-8')
+    for empty in [pools / 'paragraphs.jsonl', pools / 'sentences.jsonl', engine_dir / 'split_status.jsonl']:
+        empty.write_bytes(b'')
+    service.save(engine_dir / 'protocol.json', dict(
+        author=config['author'], source_path=str(source), source_sha256=sha256(source.read_bytes()).hexdigest()))
+    return 'completed'
+
+
+def seed_reviewed_passage(config, engine_dir, source, model):
+    engine_dir.mkdir()
+    (engine_dir / 'passages.jsonl').write_text(
+        json.dumps(dict(sample_id='fixture', text=CHAPTER['text'])) + '\n', encoding='utf-8')
+    return 'completed'
+
+
+class WorkbenchHTTPTests(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.model = self.root / 'model'
+        self.model.mkdir()
+        # Only the corpus driver is replaced. Native fiction jobs need no tokenizer.
+        (self.model / 'tokenizer.json').write_bytes(b'{}')
+        self.start_service()
+        self.addCleanup(self.stop_service)
+
+    def start_service(self, provider=None):
+        self.app = service.Workbench(self.root / 'workspace', self.model)
+        handler = make_handler(self.app, provider)
+        handler.log_message = lambda *args: None
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        self.thread = Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.02})
+        self.thread.start()
+
+    def stop_service(self):
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+        self.app.close()
+
+    def request(self, method, path, body=None, *, status=200, headers=None):
+        request_headers = dict(headers or {})
+        if body is not None and not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+            request_headers.setdefault('Content-Type', 'application/json')
+        connection = HTTPConnection('127.0.0.1', self.server.server_port, timeout=15)
+        try:
+            connection.request(method, path, body=body, headers=request_headers)
+            response = connection.getresponse()
+            data = response.read()
+            self.assertEqual(response.status, status, (method, path, data[:500]))
+            if response.headers.get_content_type() == 'application/json':
+                data = json.loads(data)
+            return data, response.headers
+        finally:
+            connection.close()
+
+    def api(self, method, path, body=None, **options):
+        return self.request(method, '/api/v1' + path, body, **options)[0]
+
+    def check_error(self, method, path, status, code, **options):
+        error = self.api(method, path, status=status, **options)['error']
+        self.assertEqual(error['code'], code)
+        self.assertTrue(error['message'])
+
+    def corpus_request(self, mode='pools'):
+        data = self.api('POST', '/datasets?name=fixture.jsonl', CHAPTER_BYTES, status=201, headers=NDJSON)
+        return dict(kind='corpus', genre='fiction', mode=mode, author=CHAPTER['scholar_id'], dataset_id=data['id'])
+
+    def await_status(self, path, status):
+        deadline = time.monotonic() + 15
+        while True:
+            row = self.api('GET', path)
+            if row['status'] == status:
+                return row
+            self.assertIn(row['status'], ('queued', 'running'), row)
+            self.assertLess(time.monotonic(), deadline, row)
+            time.sleep(0.025)
+
+    def test_session_model_is_explicit_and_secret_is_write_only(self):
+        path='/model-connection'
+        self.assertFalse(self.api('GET',path)['configured'])
+        body={'endpoint':'http://127.0.0.1:12345/v1/chat/completions','model':'fixture','key':'test-only'}
+        self.assertEqual(self.api('PUT',path,body),{'service':'127.0.0.1','model':'fixture','configured':True})
+        self.assertNotIn('key',self.api('GET',path))
+        self.assertTrue(self.api('GET','/health')['model_service'])
+        self.check_error('PUT',path,422,'invalid_input',body={**body,'endpoint':'http://remote.invalid/v1'})
+        self.assertFalse(self.api('DELETE',path)['configured'])
+        self.assertFalse(self.api('GET','/health')['model_service'])
+
+    def test_isolated_training_export_is_separate_from_targets(self):
+        with patch('workbench_service.engine.drive',side_effect=seed_reviewed_passage):
+            run=self.api('POST','/runs',self.corpus_request('reviewed'),status=202)
+            path='/runs/'+run['id']
+            self.await_status(path,'completed')
+        self.assertIsNone(self.api('GET',path+'/sampling')['report'])
+        self.check_error('GET',path+'/download?selection=training',409,'empty_selection')
+        engine=self.app.folder(run['id'])/'engine'
+        service.save(engine/'sampling_report.json',{'phase':'complete','reserve_chapters':1})
+        (engine/'training_reserve.jsonl').write_bytes(CHAPTER_BYTES)
+        self.assertEqual(self.api('GET',path+'/sampling')['report']['reserve_chapters'],1)
+        import io, zipfile
+        with zipfile.ZipFile(io.BytesIO(self.api('GET',path+'/download?selection=training'))) as bundle:
+            self.assertEqual(set(bundle.namelist()),{'sampling_report.json','training_reserve.jsonl'})
+            self.assertEqual(bundle.read('training_reserve.jsonl'),CHAPTER_BYTES)
+
+    def test_upload_preflight_and_http_errors(self):
+        self.check_error('POST', '/datasets', 415, 'unsupported_media_type',
+                         body=CHAPTER_BYTES, headers={'Content-Type': 'text/plain'})
+        for raw in [b'invalid', b'{}\n', CHAPTER_BYTES * 2]:
+            with self.subTest(raw=raw):
+                self.check_error('POST', '/datasets', 422, 'invalid_input', body=raw, headers=NDJSON)
+        self.assertEqual(self.api('GET', '/datasets')['items'], [])
+        data, headers = self.request('POST', '/api/v1/datasets?name=fixture.jsonl', CHAPTER_BYTES,
+                                     status=201, headers=NDJSON)
+        self.assertEqual(data['authors']['fixture'], dict(chapters=1, paragraphs=2, sections=1))
+        self.assertEqual(data['sha256'], sha256(CHAPTER_BYTES).hexdigest())
+        self.assertEqual(self.request('GET', headers['Location'])[0], data)
+        self.assertEqual(self.api('GET', '/datasets')['items'], [data])
+        chapters = '/datasets/' + data['id'] + '/units'
+        page = self.api('GET', chapters + '?q=BOOK&offset=0&limit=1')
+        self.assertEqual(page['total'], 1)
+        self.assertEqual(page['items'][0]['unit_id'], CHAPTER['unit_id'])
+        self.assertEqual(page['items'][0]['characters'], len(CHAPTER['text']))
+        self.assertNotIn('text', page['items'][0])
+        self.assertEqual(self.api('GET', chapters + '/' + quote(CHAPTER['unit_id'], safe='')), CHAPTER)
+        self.check_error('GET', chapters + '/absent', 404, 'not_found')
+        self.check_error('GET', '/runs/missing', 404, 'not_found')
+        self.check_error('GET', '/absent', 404, 'not_found')
+        error, headers = self.request('DELETE', '/api/v1/datasets', status=405)
+        self.assertEqual(headers['Allow'], 'GET, POST')
+        self.assertEqual(error['error']['code'], 'method_not_allowed')
+        self.check_error('POST', '/runs', 422, 'invalid_input', body=b'{"kind":"a","kind":"b"}',
+                         headers={'Content-Type': 'application/json'})
+
+    def test_local_origin_and_service_discovery(self):
+        origin = 'http://127.0.0.1:' + str(self.server.server_port)
+        health = self.api('GET', '/health', headers={'Origin': origin})
+        self.assertTrue(health['model_ready'])
+        self.assertFalse(health['model_service'])
+        spec, _ = self.request('GET', '/openapi.json')
+        self.assertIn('post', spec['paths']['/api/v1/runs'])
+        self.check_error('GET', '/health', 403, 'local_only', headers={'Host': 'example.invalid'})
+        self.check_error('POST', '/datasets', 403, 'wrong_origin', body=CHAPTER_BYTES,
+                         headers={**NDJSON, 'Origin': 'http://example.invalid'})
+        self.check_error('POST', '/datasets', 403, 'local_only', body=CHAPTER_BYTES,
+                         headers={**NDJSON, 'Sec-Fetch-Site': 'cross-site'})
+        self.assertEqual(self.api('GET', '/datasets')['items'], [])
+
+    def test_queue_restart_idempotency_and_annotated_download(self):
+        body = self.corpus_request()
+        key = {'Idempotency-Key': 'initial-import'}
+        # Leave a queued journal entry as if the process exited before the worker started.
+        with patch.object(self.app.pool, 'submit') as enqueue:
+            initial, location = self.request('POST', '/api/v1/runs', body, status=202, headers=key)
+            self.assertEqual(initial['status'], 'queued')
+            self.assertEqual(self.api('POST', '/runs', body, status=202, headers=key), initial)
+            enqueue.assert_called_once()
+        path = '/runs/' + initial['id']
+        self.assertEqual(location['Location'], '/api/v1' + path)
+        self.check_error('POST', '/runs', 409, 'key_reused', body=dict(body, genre='academic'), headers=key)
+        self.stop_service()
+        self.start_service()
+        restored = self.api('POST', '/runs', body, status=202, headers=key)
+        self.assertEqual((restored['id'], restored['status']), (initial['id'], 'interrupted'))
+        self.assertEqual(self.api('GET', '/runs')['items'], [restored])
+
+        started, release = Event(), Event()
+        def drive(*args):
+            started.set()
+            if not release.wait(10):
+                raise RuntimeError('Test did not release the corpus worker')
+            return make_pool_outputs(*args)
+        with patch.object(service.engine, 'drive', side_effect=drive) as worker:
+            try:
+                resumed = self.api('POST', path + '/resume', status=202)
+                self.assertEqual(resumed['status'], 'queued')
+                self.assertTrue(started.wait(10))
+                self.assertEqual(self.api('GET', path)['status'], 'running')
+                self.check_error('GET', path + '/download', 409, 'outputs_not_ready')
+                self.assertEqual(self.api('POST', path + '/resume', status=202)['status'], 'running')
+            finally:
+                release.set()
+            self.await_status(path, 'completed')
+            worker.assert_called_once()
+        results = path + '/results/passages'
+        item = dict(id='CP2', record=POOL_ROWS[1])
+        self.assertEqual(self.api('GET', results + '?q=PASSAGE&offset=1&limit=1'), dict(total=2, items=[item]))
+        self.assertEqual(self.api('GET', results + '?q=missing'), dict(total=0, items=[]))
+        self.assertEqual(self.api('GET', results + '/CP2'), item)
+        for params in ['limit=0', 'limit=101', 'limit=1&limit=2', 'offset=-1', 'offset=abc', 'decision=typo']:
+            with self.subTest(params=params):
+                self.check_error('GET', results + '?' + params, 422, 'invalid_input')
+        self.check_error('GET', results + '/unknown', 404, 'not_found')
+        notes = path + '/annotations'
+        self.check_error('PUT', notes + '/passages/no-id', 404, 'not_found', body={'decision': 'accept'})
+        self.check_error('PUT', notes + '/passages/CP2', 422, 'invalid_input', body={'decision': 'skip'})
+        self.api('PUT', notes + '/passages/CP2', {'decision': 'flag'})
+        note = self.api('PUT', notes + '/passages/CP2', {'decision': 'reject', 'note': '人工标注'})
+        self.assertEqual(self.api('GET', notes)['items'], [note])
+        self.assertEqual(self.api('GET', results+'?decision=reject&q=passage'), dict(total=1, items=[item]))
+        self.assertEqual(self.api('GET', results+'?decision=unmarked')['items'][0]['id'], 'CP1')
+        self.check_error('GET', path + '/download?selection=accepted', 409, 'empty_selection')
+        self.check_error('GET', path + '/download?selection=invalid', 422, 'invalid_input')
+        archive_bytes, headers = self.request('GET', '/api/v1' + path + '/download')
+        self.assertEqual(headers.get_content_type(), 'application/zip')
+        self.assertEqual(int(headers['Content-Length']), len(archive_bytes))
+        with ZipFile(BytesIO(archive_bytes)) as archive:
+            self.assertEqual(json.loads(archive.read('annotations.json')), [note])
+            self.assertEqual(json.loads(archive.read('source_units.jsonl')), CHAPTER)
+            self.assertEqual([json.loads(row) for row in archive.read('pools/passages.jsonl').splitlines()], POOL_ROWS)
+        self.api('PUT', notes + '/passages/CP1', {'decision':'accept'})
+        data, headers = self.request('GET','/api/v1'+path+'/download?selection=accepted')
+        self.assertIn('-accepted.zip',headers['Content-Disposition'])
+        with ZipFile(BytesIO(data)) as archive:
+            self.assertEqual(json.loads(archive.read('materials.jsonl'))['record'], POOL_ROWS[0])
+            self.assertEqual(json.loads(archive.read('source_units.jsonl')), CHAPTER)
+
+    def create_fiction_job(self):
+        with patch.object(service.engine, 'drive', side_effect=seed_reviewed_passage):
+            parent = self.api('POST', '/runs', self.corpus_request('reviewed'), status=202)
+            self.await_status('/runs/' + parent['id'], 'completed')
+        child = self.api('POST', '/runs', dict(kind='tasks', parent_run_id=parent['id']), status=202)
+        path = '/runs/' + child['id']
+        self.await_status(path, 'waiting_review')
+        job, = self.api('GET', path + '/jobs')['items']
+        answer = dict(input_hash=job['packet']['input_hash'],
+                      results=[dict(id='F001', eligible=False, map='fixture')])
+        return path, job, answer
+
+    def test_native_job_lease_stale_response_and_duplicate_submission(self):
+        path, job, answer = self.create_fiction_job()
+        jobs = path + '/jobs'
+        endpoint = jobs + '/' + job['id']
+        self.assertEqual(self.api('GET', endpoint), job)
+        claim = dict(owner='fixture-reviewer', ttl_seconds=60)
+        self.check_error('POST', endpoint + '/execute', 409, 'model_service_unconfigured')
+        lease = self.api('POST', endpoint + '/claim', claim)
+        self.check_error('POST', endpoint + '/claim', 409, 'already_claimed', body=claim)
+        self.assertEqual(self.api('GET', jobs)['items'][0]['claim'],
+                         dict(owner=claim['owner'], expires_at=lease['expires_at']))
+        with patch('workbench_service.time') as clock:
+            clock.time.return_value = lease['expires_at'] + 1
+            renewed = self.api('POST', endpoint + '/claim', dict(claim, owner='second-reviewer'))
+        token = {'X-Review-Token': renewed['token']}
+        self.check_error('PUT', endpoint, 409, 'lease_required', body=answer,
+                         headers={'X-Review-Token': lease['token']})
+        self.check_error('PUT', endpoint, 409, 'lease_required', body=answer)
+        self.check_error('PUT', endpoint, 422, 'invalid_input', headers=token, body=dict(answer, input_hash='stale'))
+        self.assertEqual(self.api('GET', jobs)['items'][0]['id'], job['id'])
+        self.api('PUT', endpoint, answer, headers=token)
+        completed = self.await_status(path, 'completed')
+        self.assertEqual(self.api('GET', jobs)['items'], [])
+        self.check_error('GET', endpoint, 404, 'not_found')
+        self.assertEqual(self.api('PUT', endpoint, answer, headers=token), completed)
+        self.check_error('PUT', endpoint, 409, 'already_submitted', headers=token, body=dict(answer, results=[]))
+
+    def test_model_execution_failure_releases_lease_for_retry(self):
+        provider = dict(endpoint='https://fixture.invalid/chat', model='fixture-model', key=None)
+        self.stop_service()
+        self.start_service(provider)
+        path, job, answer = self.create_fiction_job()
+        execute = path + '/jobs/' + job['id'] + '/execute'
+        with patch('workbench.review_client.complete', side_effect=[OSError('offline fixture'), answer]) as complete:
+            self.check_error('POST', execute, 502, 'model_job_failed')
+            self.assertEqual(self.api('GET', path + '/jobs')['items'], [job])
+            self.api('POST', execute)
+            self.assertEqual(complete.call_count, 2)
+            complete.assert_called_with(job['packet'], provider['endpoint'], provider['model'], None, 120)
+        self.await_status(path, 'completed')
+        self.assertEqual(self.api('GET', path + '/jobs')['items'], [])

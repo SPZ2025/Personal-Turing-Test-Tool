@@ -1,0 +1,115 @@
+# 本地工作台与 REST API
+
+[English](WORKBENCH.en.md) · [项目指南](README.md)
+
+## 要准备什么文件
+
+**通常只需交付原文。一章一个 UTF-8 的 `.txt` 文件，一篇独立文章也可以直接作为一个文件。** 例如，《阅览室观察手记》有两章，可以交付 `01 周日的阅览室.txt` 和 `02 夜间还书口.txt`。在「导入原文 → 选择文件」一次选中两份，填写作品名「阅览室观察手记」和作者「编写组」。网页会把文件名去掉扩展名后作为章名。每个文件从第一段正文开始，每个自然段另起一行，段间也可留空行。你可以先用[可上传的中文 TXT 样例](examples/upload/chapter-01.zh.txt)试一次。
+
+| 你手上的材料 | 怎样交付 |
+|---|---|
+| 同一作者、同一作品的一章或多章 | 保存为 UTF-8 的 `.txt`、`.md` 或 `.markdown`，每个文件一章，可多选。章内的小节标题可以用 Markdown 保留。换作品或作者时另行导入。 |
+| 一篇文章或一章，正文已复制 | 选「粘贴原文」，填标题、作者并粘贴正文。 |
+| Word、PDF、扫描件或 ZIP | 将 Word、PDF 中的正文复制或另存为 UTF-8 文本，扫描件先做文字识别。同段中因版面宽度而产生的硬换行先合并。ZIP 先解压，再选章节文件。 |
+| 已有多作者、多作品的章级数据 | 单独上传一个 UTF-8 的 `.jsonl` 或 `.ndjson`。每个物理行写一条章节对象，作者与书名直接从记录中读取。 |
+
+JSONL 的每章需有六个非空字符串字段。`scholar_id` 标识作者，`document_id` 和 `document_title` 标识作品及其名称，`unit_id` 和 `unit_title` 标识章节及其名称，`text` 是整章正文。整份文件里的 `unit_id` 各不相同；同一作品各章使用相同的作品编号、书名和作者。把正文内的换行写为 `\n`，让一个章节对象占一行。[可上传的多章 JSONL 样例](examples/studio_sample.zh.jsonl)
+
+导入后，工作台从原文提取篇幅、段落和句子。要生成写作任务，可在逐项审核完成后使用入选篇幅构题。
+
+## 首次安装
+
+请先安装 Python 3.10 或更高版本，解压项目，在包含 `requirements.txt` 的目录打开终端。下面的命令会为这个项目单独创建 Python 环境，并把切分模型下载到项目的 `models` 文件夹。已有可用环境和模型时，可以直接启动工作台。[Python 下载](https://www.python.org/downloads/) · [E5 模型文件](https://huggingface.co/intfloat/multilingual-e5-small/tree/main)
+
+**Windows（PowerShell）**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
+```
+
+双击 `Start-Workbench.cmd`。首次弹窗先选项目里的 `.venv\Scripts\python.exe`，再选 `models\multilingual-e5-small` 文件夹。
+
+**macOS 或 Linux**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
+.venv/bin/python -B workbench.py --model-path models/multilingual-e5-small
+```
+
+打开终端打印的网址。环境和模型只需准备一次，之后再次使用时执行最后一行即可。
+
+## 启动工作台
+
+在 Windows 上，解压整个项目后双击 **Start-Workbench.cmd**。首次启动会请你选择已有环境的 `python.exe` 和本地 `multilingual-e5-small` 模型文件夹。选择会保存在当前用户的电脑上，工作台会用默认浏览器打开。使用期间保留启动窗口；结束时在窗口中按 Ctrl+C。
+
+需要 Python 3.10+ 和 [项目依赖](requirements.txt)。工作台支持在其他平台运行，也可以自行指定模型、资料库与端口。
+
+```sh
+python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir "./data/workbench" --port 8000
+```
+
+| 地址 | 用途 |
+|---|---|
+| [工作台](http://127.0.0.1:8000/) | 上传文件、选择作者和流程、查看进度、处理审核、检索成品和保存标注 |
+| [接口调试页](http://127.0.0.1:8000/docs) | 选择接口、填入参数、上传文件或发送 JSON，查看状态码和响应 |
+| [OpenAPI 3.1](http://127.0.0.1:8000/openapi.json) | 给客户端或前端生成器使用的版本化契约 |
+
+网页、接口文档及脚本均随项目提供。服务绑定本机回环地址。数据目录中保存上传原文、运行配置、引擎断点和人工标注。每个数据目录同时由一个服务实例使用。换端口时更新上表地址。未配置模型时可以先试上传、预检和浏览已有结果。
+
+## 从输入到结果
+
+1. 在「导入原文」载入准备好的材料，查看预览里的章名、章数和正文，再点「保存并选择生成方式」。也可以从首页点「用示例体验」。
+2. 在「提取语料」选择作者和文体。选「快速提取」会生成篇幅、段落和句子候选，供你自己挑选。选「逐项审核」会先审篇幅，再审剩余材料里的段落和句子。
+3. 点「开始提取」后可以去处理其他作品，到「提取记录」按作品名查找进度。运行中断时，可在进度页从断点继续。
+4. 进入「审阅成果」，用篇幅、段落、句子标签切换材料。可以在整章中高亮目标位置，标为保留、待复核或排除，并写备注。「导出我保留的材料」提供可阅读的文稿、结构化记录和对应原文；完整 ZIP 包含本次运行的全部生成材料和批注。
+5. 如果选择逐项审核，页面会在需要判断时提供审核表单。审核完成并有入选篇幅后，可以从进度页生成写作任务。小说支持按题面盲写；学术和小说都由独立模型分阶段构题，或导入各环节独立完成的答卷。在构题页面的「设置审核与构题模型」可连接兼容服务，密钥仅存于本次本机服务的内存。可以只执行一步，或保持页面打开连续执行。
+
+## 按作者分配规模与训练原文
+
+新提取按同一份输入内所选作者的 E5 正文 tokens 计算。每 500,000 tokens 对应 40 条篇幅、60 条段落、80 条句子，各类按比例四舍五入；非空小样本每类至少尝试 1 条。程序优先从同一作品的连续整章取材。多章输入的提取预算为总 tokens 的一半；仅一章时允许使用整章。筛选器保持原有长度、上下文、去重和质量要求，并报告不足。快速版的三类候选池可分别挑选；逐项审核版按篇幅、段落、句子先后占用原文。
+
+完成后在「处理进度」查看目标、实际、缺口和留量，点「下载训练留用整章」可取回原文 JSONL 和统计。训练章来自提取窗口外；本作者输入内，与已暴露目标、上下文或自然段出现规范化精确重复的章节会被排除。留量可能低于一半。需要跨作者、跨版本划分训练集，或排查改写和近重复时，仍需在合并资料库时处理。RAG、LoRA 可各自使用这份留用原文；此包没有擅自将两种用途二次划分。早先运行继续使用原来冻结的规则。
+
+## 接口约定
+
+前缀为 `/api/v1`。上传使用 `Content-Type: application/x-ndjson`，文件内容直接作为请求体；`?name=chapters.jsonl` 是显示名称。其余写入使用 JSON。路径中的样本 ID 应按单个 URL 路径段编码。分页使用 `offset` 和 `limit`（1–100），搜索用 `q`。
+
+| 操作 | 接口 |
+|---|---|
+| 检查本机服务、模型配置 | `GET /health` |
+| 上传、列举、获取数据集 | `POST /datasets` · `GET /datasets` · `GET /datasets/{id}` |
+| 列举章节、读取单章原文 | `GET /datasets/{id}/units` · `GET /datasets/{id}/units/{unit_id}` |
+| 创建运行、列表、状态、恢复 | `POST /runs` · `GET /runs` · `GET /runs/{id}` · `POST /runs/{id}/resume` |
+| 查看待办、读取单项、限时领取 | `GET /runs/{id}/jobs` · `GET /runs/{id}/jobs/{job}` · `POST /runs/{id}/jobs/{job}/claim` |
+| 提交结果、调用已配置模型 | `PUT /runs/{id}/jobs/{job}` · `POST /runs/{id}/jobs/{job}/execute` |
+| 分页或单条查看结果 | `GET /runs/{id}/results/{kind}` · `GET /runs/{id}/results/{kind}/{item_id}` |
+| 查阅标注、保存单条结论 | `GET /runs/{id}/annotations` · `PUT /runs/{id}/annotations/{kind}/{item_id}` |
+| 获取配额和训练留量 | `GET /runs/{id}/sampling` · `GET /runs/{id}/download?selection=training` |
+| 配置本机服务会话的模型 | `GET /model-connection` · `PUT /model-connection` · `DELETE /model-connection` |
+| 下载完整成果或已保留材料 | `GET /runs/{id}/download` · `GET /runs/{id}/download?selection=accepted` |
+
+切分请求示例：
+
+```json
+{"kind":"corpus","dataset_id":"<上传返回的 id>","author":"author_demo","genre":"academic","mode":"pools","prompt_language":"zh"}
+```
+
+构题请求示例：
+
+```json
+{"kind":"tasks","parent_run_id":"<已完成的审核版运行 id>","prompt_language":"zh","limit":5,"write":false}
+```
+
+创建返回 HTTP 202。状态依次可见 `queued`、`running`、`waiting_review`、`completed`，另有 `failed` 与 `interrupted`。相同创建请求可携带同一 `Idempotency-Key` 安全重试。自愿领取派单后用 `X-Review-Token` 提交；租期过后可重新领取。相同已接受响应可以重放，不同响应会收到冲突。人工标注 PUT 对应一条记录，更新时覆盖该条的上一次结论。
+
+`kind` 可取 `passages`、`paragraphs`、`sentences`，构题运行使用 `tasks` 或小说盲写的 `drafts`。标注正文如 `{"decision":"flag","note":"核对段首指代"}`。常见错误返回 `{"error":{"code":"...","message":"..."}}`。先区分 409（状态冲突）、413（超出上传上限）、415（媒体类型）和 422（输入或审核结果不符合契约）。
+
+## 可选模型服务
+
+启动时可添加 `--endpoint FULL_CHAT_COMPLETIONS_URL --model MODEL_NAME`，需要凭据时再加 `--key-env YOUR_KEY_VARIABLE`。网页执行某个模型派单时，该派单内容会发送到配置的服务。默认通过既有本地 E5 和外部提交的审核结果工作；上传文件本身不会触发远程模型调用。小说各语义环节分别发起独立请求。自建 worker 同样可直接领取、执行和回传派单，实际 actor/model 随学术审核提交。
+
+本工作台按单机个人使用设计。后台串行执行生成运行，查询和不同运行的审阅可并发。多人公网身份、角色、租户隔离和公网部署不在这一版本的运行配置内。

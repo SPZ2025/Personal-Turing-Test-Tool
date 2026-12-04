@@ -1,0 +1,8 @@
+Independently compare source and task. Score each of the following four criteria in order with an integer from 1 to 5. A score of 4 means the criterion is fully met.
+
+1. Executability. Can a writer identify the key characters and opening situation and produce the requested passage from the task alone?
+2. Correspondence to the scene. Check the characters' original names or designations, relationships, period and setting, and key actions in sequence. Check who initiates each action, who responds, and who experiences the consequences. Unnamed characters must retain their original designations.
+3. Creative latitude and passage boundaries. The task must preserve the essential situation while letting the writer choose dialogue, description, and pacing. It may retain names, designations, and necessary facts. Reject copied sentences, requests to reproduce signature lines, unsupported biographical additions, and spoilers from beyond the passage.
+4. Perspective and limits of knowledge. Check who sees, knows, or suspects what, and when the reader learns each fact. The task must preserve the distinction between a character's conjecture and established fact.
+
+Accept only when every score is at least 4 and the passage boundaries above are respected. Give the relevant criterion a score below 4 for a substantive error such as renaming a key character, replacing one with a generic figure, assigning an action to the wrong person, transplanting the setting, or changing who knows a fact. For each item return id, scores (an array of four scores in the order above), accept (a boolean), and reason. Identify a specific correspondence or discrepancy. When rejecting, name the field to revise and the fact it should convey. Use your own words.

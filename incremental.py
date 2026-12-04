@@ -14,31 +14,35 @@ def next_round(e, run, stage):
 def paragraph_progress(e, run):
     """Replay real responses in dispatch order; duplicates do not close a parent."""
     parents = {p['candidate_id']: p for p in e.rows(run / 'remaining_passages.jsonl')}
-    assert all(p['boundary_review']['decision'] != 'keep' for p in parents.values())
+    assert all(p.get('pool_reason') in ('duplicate','over_quota') or p['boundary_review']['decision'] != 'keep' for p in parents.values())
     options = {r['option_id']: r for r in e.rows(run / 'paragraph_options.jsonl')}
     reviews = e.stage_results(run, 'paragraph')
     occupied = e.rows(run / 'passages.jsonl')
     chosen, duplicates = {}, []
+    def clashes_with_selection(option):
+        context = parents[option['passage_id']]['text']
+        return any(e.paragraph_conflict(option, context, earlier, parents[pid]['text'])
+                   for pid, (earlier, _) in chosen.items())
+
     for oid, review in reviews.items():
         option = options[oid]
         pid = option['passage_id']
         assert pid not in chosen, 'A paragraph parent was reviewed again after its first accepted option.'
         if review['decision'] == 'keep':
-            if any(e.conflicts(option, r[0]) for r in chosen.values()) or any(e.conflicts(option, r) for r in occupied):
+            if clashes_with_selection(option) or any(e.conflicts(option, r) for r in occupied):
                 duplicates.append(oid)
             else:
                 chosen[pid] = (option, review)
-    pending = []
-    for pid in parents:
-        if pid in chosen:
-            continue
-        candidates = sorted((o for o in options.values() if o['passage_id'] == pid and o['option_id'] not in reviews),
-                            key=paragraph_order)
-        for option in candidates:
-            if any(e.conflicts(option, r) for r in occupied) or any(e.conflicts(option, r[0]) for r in chosen.values()):
-                continue
-            pending.append(option)
-            break
+    from collections import Counter
+    attempts = Counter(options[oid]['passage_id'] for oid in reviews)
+    eligible = (o for oid, o in options.items()
+                if oid not in reviews and o['passage_id'] not in chosen and attempts[o['passage_id']] < 20)
+    pending = e.nominate_paragraphs(eligible, parents, [r[0] for r in chosen.values()], occupied)
+    if (run/'protocol.json').exists():
+        scheme = e.read(run/'protocol.json').get('sampling')
+        if scheme:
+            gap = max(0,scheme['targets']['paragraphs'] - len(chosen))
+            pending = pending[:gap]
     return {'parents': parents, 'chosen': chosen, 'next_options': pending, 'reviews': reviews,
             'duplicates': duplicates, 'complete': not pending}
 
@@ -47,9 +51,16 @@ def paragraph_jobs(e, run):
     if not (run / 'paragraph_options.jsonl').exists():
         e.prepare_paragraph_options(run)
     state = paragraph_progress(e, run)  # Missing/invalid earlier responses block a new round.
-    groups = [{'candidate_id': o['option_id'], 'passage_id': o['passage_id'],
-               'text': o['text'], 'token_count': o['token_count'],
-               'kind': 'whole' if o['complete_natural_paragraph'] else 'excerpt'} for o in state['next_options']]
+    groups = []
+    for o in state['next_options']:
+        parent = state['parents'][o['passage_id']]
+        start, end = o['source_spans'][0][0], o['source_spans'][-1][1]
+        before = e.source_excerpt(parent['text'], parent['source_spans'], [(parent['start'], start)])
+        after = e.source_excerpt(parent['text'], parent['source_spans'], [(end, parent['end'])])
+        groups.append({'candidate_id': o['option_id'], 'passage_id': o['passage_id'],
+                       'text': o['text'], 'before': before[-400:], 'after': after[:400],
+                       'token_count': o['token_count'],
+                       'kind': 'whole' if o['complete_natural_paragraph'] else 'excerpt'})
     e.make_jobs(run, 'paragraph', groups, char_budget=30000, round_id=next_round(e, run, 'paragraph'))
     print({'paragraph_parents_done': len(state['chosen']), 'next_candidates': len(groups), 'complete': state['complete']})
 

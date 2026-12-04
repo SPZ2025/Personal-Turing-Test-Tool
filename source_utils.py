@@ -6,9 +6,10 @@ import re
 MIN_TOKENS, MAX_TOKENS = 500, 1200
 TARGET_TOKENS = 800
 PREFERRED_MIN, PREFERRED_MAX = 600, 1000
-LINE_BREAK = r'\r\n|\r(?!\n)|(?<!\r)\n'
-BLANK_LINES = re.compile(rf'(?P<first>{LINE_BREAK})(?:[^\S\r\n]*(?:{LINE_BREAK}))+')
-PARAGRAPH_BREAK = re.compile(rf'{BLANK_LINES.pattern}|(?:{LINE_BREAK})(?=\u3000{{2}}\S)')
+LINE_BREAK = r'\r\n|\r(?!\n)|(?<!\r)\n|[\v\f\x85\u2028\u2029]'
+HORIZONTAL_SPACE = r'[^\S\r\n\v\f\x85\u2028\u2029]'
+BLANK_LINES = re.compile(rf'(?P<first>{LINE_BREAK})(?:{HORIZONTAL_SPACE}*(?:{LINE_BREAK}))+')
+PARAGRAPH_BREAK = re.compile(rf'(?:{LINE_BREAK})(?:{HORIZONTAL_SPACE}*(?:{LINE_BREAK}))*')
 
 def trim(text, start, end):
     while start < end and text[start].isspace():

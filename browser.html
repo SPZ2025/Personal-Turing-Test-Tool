@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APT-Bench · 语料阅览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#253933;font:16px/1.65 system-ui,sans-serif}
+main{max-width:900px;margin:4vh auto;padding:0 clamp(16px,4vw,36px)}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid #325b4b}
+h1{font:500 clamp(26px,4vw,40px)/1.3 Georgia,serif;margin:.3em 0}a{color:#275844}
+nav,footer,form{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
+button,input,select{font:inherit;color:inherit;border:1px solid #81938a;border-radius:4px;padding:5px 12px;background:#fff}
+button,select,summary{cursor:pointer}button[aria-pressed=true]{background:#254f40;color:white}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #176e9a;outline-offset:3px}
+input[type=search]{flex:1;min-width:min(230px,100%)}article{background:white;padding:clamp(18px,4vw,38px);border-top:3px solid #b7956e}
+pre{font:18px/1.9 Georgia,"Songti SC",serif;white-space:pre-wrap;overflow-wrap:anywhere}
+small,summary{color:#476455}small{overflow-wrap:anywhere}footer{justify-content:space-between}[hidden]{display:none!important}
+</style>
+<main>
+  <header><h1 id="title">APT-Bench · 语料阅览</h1>
+    <select id="language" aria-label="界面语言 / Interface language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select>
+  </header>
+  <p id="promptLink" hidden><a id="catalog" href="/prompts"></a></p>
+  <form id="search" role="search">
+    <label id="queryLabel" for="query"></label><input type="search" id="query">
+    <button id="find" type="submit"></button><button id="clear" type="button"></button>
+  </form>
+  <nav id="tabs"></nav>
+  <article aria-labelledby="title">
+    <small id="info"></small><pre id="target"></pre>
+    <details id="context" hidden><summary id="summary"></summary><pre id="background"></pre></details>
+  </article>
+  <footer><button id="prev" disabled></button><span id="position" role="status"></span><button id="next" disabled></button></footer>
+</main>
+<script src="/ui_language.js"></script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const kinds = {passages:['篇幅','Passages'], paragraphs:['段落','Paragraphs'], sentences:['句子','Sentences']};
+const params = new URL(location.href).searchParams;
+let kind = Object.hasOwn(kinds, params.get('kind')) ? params.get('kind') : 'passages';
+let query = (params.get('q') || '').trim();
+let offset = Math.max(0, Number.parseInt(params.get('offset'), 10) || 0);
+let counts = {}, row, loading = true, error = '', request = 0;
+const lang = makeLanguageControl(render);
+const t = lang.text;
+el('query').value = query;
+for (const k of Object.keys(kinds)) {
+  const button = document.createElement('button');
+  button.dataset.kind = k;
+  button.onclick = () => { kind = k; offset = 0; load(); };
+  el('tabs').append(button);
+}
+function render() {
+  document.title = el('title').textContent = 'APT-Bench · ' + t('语料阅览','Corpus browser');
+  el('catalog').textContent = t('查看生产提示词与批注 →','Open prompts and annotations →');
+  el('catalog').href = '/prompts?lang=' + lang.code;
+  el('queryLabel').textContent = t('查找样本','Find samples');
+  el('query').placeholder = t('样本编号、章名或正文','Sample ID, chapter title, or text');
+  el('find').textContent = t('搜索','Search');
+  el('clear').textContent = t('清除','Clear');
+  el('tabs').setAttribute('aria-label',t('语料类型','Sample type'));
+  for (const b of el('tabs').children) {
+    const k = b.dataset.kind;
+    b.textContent = t(...kinds[k]) + ' ' + (counts[k] ?? '…');
+    b.setAttribute('aria-pressed', String(k === kind));
+  }
+  el('prev').textContent = t('上一条','Previous');
+  el('next').textContent = t('下一条','Next');
+  el('prev').disabled = loading || !!error || !offset;
+  el('next').disabled = loading || !!error || offset + 1 >= (counts[kind] || 0);
+  el('position').textContent = loading ? t('载入中…','Loading…') : error ? t('读取失败','Load failed') :
+    (counts[kind] ? offset + 1 : 0) + ' / ' + (counts[kind] || 0);
+  const empty = query ? t('此类型无匹配样本。可更换类型或搜索词。','No matches in this type. Try another type or search term.') :
+                        t('此类型暂无样本。','This sample type is empty.');
+  el('target').textContent = error ? t('读取失败。','Could not load samples. ') + error : loading ? '' : row ? row.text : empty;
+  el('info').textContent = row ? [row.chapter_title, row.sample_id || row.candidate_id || row.option_id || row.id,
+    row.unit_id, row.token_count != null ? row.token_count + ' tokens' : '',
+    row.semantic_review === 'unreviewed' ? t('未经语义审核','Semantically unreviewed') : ''].filter(Boolean).join(' · ') : '';
+  el('summary').textContent = t('查看完整上下文','Read full context');
+  const background = row && (row.paragraph || row.context);
+  el('context').hidden = !background;
+  el('background').textContent = background || '';
+}
+async function get(path, params) {
+  const response = await fetch(path + '?' + new URLSearchParams(params));
+  if (!response.ok) throw Error('HTTP ' + response.status);
+  return response.json();
+}
+function saveView() {
+  const url = new URL(location.href);
+  url.searchParams.set('kind',kind);
+  if (query) url.searchParams.set('q',query); else url.searchParams.delete('q');
+  if (offset) url.searchParams.set('offset',offset); else url.searchParams.delete('offset');
+  history.replaceState(null,'',url);
+}
+async function load(refreshCounts = false, chooseNonempty = false) {
+  const ticket = ++request;
+  row = null; error = ''; loading = true; el('context').open = false;
+  render();
+  try {
+    if (refreshCounts || counts[kind] === undefined) {
+      const result = await get('/api/summary',{q:query});
+      if (ticket !== request) return;
+      counts = result;
+    }
+    if (chooseNonempty && !counts[kind]) kind = Object.keys(kinds).find(k => counts[k]) || kind;
+    offset = Math.max(0,Math.min(offset,counts[kind] - 1));
+    saveView();
+    const rows = counts[kind] ? await get('/api/' + kind,{limit:1,offset,q:query}) : [];
+    if (ticket !== request) return;
+    row = rows[0];
+  } catch (e) { if (ticket !== request) return; error = e.message; }
+  loading = false; render();
+}
+function search() { query = el('query').value.trim(); offset = 0; counts = {}; load(true,true); }
+el('search').onsubmit = e => { e.preventDefault(); search(); };
+el('clear').onclick = () => { el('query').value = ''; search(); el('query').focus(); };
+el('prev').onclick = () => { offset--; load(); };
+el('next').onclick = () => { offset++; load(); };
+get('/api/features',{}).then(features => el('promptLink').hidden = !features.prompts).catch(() => {});
+load(true,!params.has('kind'));
+</script>
+</html>

@@ -1,0 +1,115 @@
+"""OpenAPI contract for the dependency-free local workbench."""
+from functools import lru_cache
+
+
+def obj(properties=None, required=(), *, strict=False):
+    schema = {'type':'object', 'properties':properties or {}}
+    if required:
+        schema['required'] = list(required)
+    if strict:
+        schema['additionalProperties'] = False
+    return schema
+
+
+def ref(name):
+    return {'$ref':'#/components/schemas/'+name}
+
+
+def array(item):
+    return {'type':'array','items':item}
+
+
+def enum(*values):
+    return {'type':'string','enum':list(values)}
+
+
+def listing(name):
+    return obj({'items':array(ref(name))},('items',))
+
+
+STRING={'type':'string'}
+INTEGER={'type':'integer'}
+BOOL={'type':'boolean'}
+LANG=enum('zh','en')
+GENRE=enum('academic','fiction')
+DECISION=enum('accept','reject','flag')
+CORPUS = obj({'kind':enum('corpus'),'dataset_id':STRING,'author':STRING,'genre':GENRE,
+              'mode':enum('pools','reviewed'),'prompt_language':LANG,
+              'sentence_target':dict(type='integer',minimum=1,maximum=1000000)},
+             ('kind','dataset_id','author'),strict=True)
+TASKS = obj({'kind':enum('tasks'),'parent_run_id':STRING,'prompt_language':LANG,
+             'write':BOOL,'limit':dict(type='integer',minimum=1,maximum=1000000)},
+            ('kind','parent_run_id'),strict=True)
+SCHEMAS = {
+    'CorpusRequest':CORPUS, 'TaskRequest':TASKS,
+    'RunRequest':{'oneOf':[ref('CorpusRequest'),ref('TaskRequest')]},
+    'Health':obj({'version':STRING,'model_ready':BOOL,'model_service':BOOL,'max_upload_bytes':INTEGER}),
+    'Dataset':obj({'id':STRING,'name':STRING,'authors':{'type':'object','additionalProperties':
+        obj({'chapters':INTEGER,'sections':INTEGER,'paragraphs':INTEGER})}},('id','name','authors')),
+    'Run':obj({'id':STRING,'status':enum('queued','running','waiting_review','completed','failed','interrupted'),
+               'config':{'type':'object'},'error':{'type':['string','null']},'created_at':STRING,'updated_at':STRING},('id','status','config')),
+    'Job':obj({'id':STRING,'stage':STRING,'packet':{'type':'object'}},('id','stage','packet')),
+    'Claim':obj({'owner':STRING,'ttl_seconds':dict(type='integer',minimum=30,maximum=3600,default=300)},('owner',),strict=True),
+    'Lease':obj({'owner':STRING,'expires_at':INTEGER,'token':STRING}),
+    'ReviewEnvelope':{'type':'object','description':'Native response following the packet contract. Academic tasks require the wrapper {actor, model, response}. Corpus and fiction also accept their bare response.'},
+    'Result':obj({'id':STRING,'record':{'type':'object'}},('id','record')),
+    'NoteInput':obj({'decision':DECISION,'note':dict(type='string',maxLength=12000)},('decision',),strict=True),
+    'Annotation':obj({'kind':STRING,'item_id':STRING,'decision':DECISION,'note':STRING,'updated_at':STRING}),
+    'Error':obj({'error':obj({'code':STRING,'message':STRING},('code','message'))},('error',)),
+}
+EMPTY=obj(strict=True)
+def param(name,where,schema,required=False):
+    return dict(name=name,**{'in':where},schema=schema,required=required)
+
+
+@lru_cache()
+def specification():
+    paths={}
+    def add(method,path,summary,schema,*,body=None,code=200,params=(),media='application/json',produces='application/json',example=None):
+        path='/api/v1'+path
+        parameters=[param(part[1:-1],'path',STRING,True) for part in path.split('/') if part.startswith('{')]
+        operation={'operationId':method+'_'+path.replace('/api/v1/','').replace('/','_').replace('{','').replace('}',''),
+                   'summary':summary,'parameters':parameters+list(params),
+                   'responses':{str(code):{'description':'Success','content':{produces:{'schema':schema}}},
+                                'default':{'description':'Request or processing error','content':{'application/json':{'schema':ref('Error')}}}}}
+        if body is not None:
+            content={'schema':body}
+            if example is not None:
+                content['example']=example
+            operation['requestBody']={'required':body!=EMPTY,'content':{media:content}}
+        paths.setdefault(path,{})[method]=operation
+    add('get','/health','服务状态 / Service configuration',ref('Health'))
+    connection=obj({'configured':BOOL,'service':{'type':['string','null']},'model':{'type':['string','null']}})
+    add('get','/model-connection','本次会话的模型连接 / Current model connection',connection)
+    add('put','/model-connection','设置本次会话的模型 / Set session model',connection,
+        body=obj({'endpoint':STRING,'model':STRING,'key':{'type':'string','writeOnly':True}},('endpoint','model'),strict=True))
+    add('delete','/model-connection','断开本次会话的模型 / Disconnect model',connection)
+    add('get','/datasets','语料目录 / List datasets',listing('Dataset'))
+    add('post','/datasets','上传并校验 UTF-8 JSONL / Upload chapters',ref('Dataset'),code=201,
+        params=[param('name','query',STRING)],body=STRING,media='application/x-ndjson')
+    add('get','/datasets/{dataset_id}','语料详情 / Dataset metadata',ref('Dataset'))
+    add('get','/datasets/{dataset_id}/units','查找原章 / Find source chapters',obj({'total':INTEGER,'items':array(obj())}),
+        params=[param('q','query',STRING),param('offset','query',dict(type='integer',minimum=0)),param('limit','query',dict(type='integer',minimum=1,maximum=100))])
+    add('get','/datasets/{dataset_id}/units/{unit_id}','回取章级原文 / Retrieve an original chapter',obj({'unit_id':STRING,'text':STRING}))
+    add('get','/runs','运行目录 / List runs',listing('Run'))
+    add('post','/runs','启动切分或构题 / Queue a corpus or task run',ref('Run'),code=202,body=ref('RunRequest'),
+        params=[param('Idempotency-Key','header',STRING)],example={'kind':'corpus','dataset_id':'','author':'','genre':'fiction','mode':'pools','prompt_language':'zh'})
+    add('get','/runs/{run_id}','进度与错误 / Poll a run',ref('Run'))
+    add('get','/runs/{run_id}/sampling','取样配额和预留统计 / Sampling budget and reserve',obj({'report':{'type':['object','null']}}))
+    add('post','/runs/{run_id}/resume','恢复失败或中断的运行 / Resume a run',ref('Run'),code=202,body=EMPTY)
+    add('get','/runs/{run_id}/jobs','待处理派单 / Pending review or writing jobs',listing('Job'))
+    add('get','/runs/{run_id}/jobs/{job_id}','获取某条待审派单 / Retrieve one pending job',ref('Job'))
+    add('post','/runs/{run_id}/jobs/{job_id}/claim','领取限时派单 / Claim a review lease',ref('Lease'),body=ref('Claim'),example={'owner':'reviewer','ttl_seconds':300})
+    add('put','/runs/{run_id}/jobs/{job_id}','提交派单结果 / Submit a bound response',ref('Run'),body=ref('ReviewEnvelope'),params=[param('X-Review-Token','header',STRING)])
+    add('post','/runs/{run_id}/jobs/{job_id}/execute','发送给已配置模型 / Execute one job at the configured endpoint',ref('Run'),body=EMPTY)
+    add('get','/runs/{run_id}/results/{kind}','分页检索产物 / Browse output',obj({'total':INTEGER,'items':array(ref('Result'))}),
+        params=[param('q','query',STRING),param('decision','query',enum('unmarked','accept','flag','reject')),param('offset','query',dict(type='integer',minimum=0)),param('limit','query',dict(type='integer',minimum=1,maximum=100))])
+    add('get','/runs/{run_id}/results/{kind}/{item_id}','单条产物与来源 / Inspect a result',ref('Result'))
+    add('get','/runs/{run_id}/annotations','人工审阅记录 / List annotations',listing('Annotation'))
+    add('put','/runs/{run_id}/annotations/{kind}/{item_id}','保存人工结论 / Save a human annotation',ref('Annotation'),body=ref('NoteInput'),example={'decision':'flag','note':''})
+    add('get','/runs/{run_id}/download','下载全部成果或已保留材料 / Download all results or kept materials',{'type':'string','format':'binary'},
+        produces='application/zip',params=[param('selection','query',dict(enum('all','accepted','training'),default='all'))])
+    return {'openapi':'3.1.0','info':{'title':'APT-Bench Local Workbench','version':'1.0.0',
+             'description':'Local single-user service. Run IDs are opaque. Results: passages, paragraphs, sentences, tasks, drafts. Review packets contain the authoritative per-stage response contract.'},
+            'paths':paths,'components':{'schemas':SCHEMAS}}
+

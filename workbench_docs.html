@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>APT-Bench · REST API</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f8f6;color:#20342a;margin:0;font:16px/1.6 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:30px 20px}a{color:#175e4c}h1{font-size:30px;margin:.5em 0}
+section{background:white;border:1px solid #bccac2;border-radius:6px;padding:18px;margin:16px 0}label{display:block;margin:9px 0 3px}input,select,textarea,button{font:inherit;padding:6px 10px;border:1px solid #819a8c;border-radius:4px;max-width:100%}select,input:not([type=file]),textarea{width:100%}textarea,pre,code{font:14px/1.6 ui-monospace,Consolas,monospace}textarea{min-height:125px}button{margin-top:12px;background:#165540;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35em;overflow:auto}button:disabled{opacity:.6}
+</style><main>
+<a href="/">工作台 / Workbench</a> · <a href="/openapi.json">OpenAPI 3.1 JSON</a>
+<h1>REST API</h1><section><label for="route">接口 / Operation</label><select id="route"></select><p id="summary"></p>
+<form id="form"><div id="fields"></div><button id="send">发送请求 / Send request</button></form></section>
+<section><h2>响应 / Response</h2><output id="status" aria-live="polite"></output><pre id="reply"></pre><a id="download" hidden>下载 ZIP / Download ZIP</a></section></main>
+<script>
+const el=id=>document.getElementById(id);let ops=[],blobUrl;
+const inputFor=(name,labelText,parent,tag='input')=>{const x=document.createElement(tag);x.id='f-'+name;x.name=name;const label=document.createElement('label');label.htmlFor=x.id;label.textContent=labelText;parent.append(label,x);return x};
+async function boot(){const r=await fetch('/openapi.json');if(!r.ok)throw Error(r.status);const spec=await r.json();
+for(const [path,verbs] of Object.entries(spec.paths))for(const [method,op] of Object.entries(verbs)){
+ ops.push({path,method:method.toUpperCase(),op});el('route').add(new Option(method.toUpperCase()+'  '+path,ops.length-1))}
+draw()}
+function draw(){const {op}=ops[el('route').value];el('summary').textContent=op.summary;
+const box=el('fields');box.replaceChildren();
+for(const p of op.parameters){const input=inputFor(p.name,p.in+' · '+p.name+(p.required?' *':''),box);input.required=!!p.required}
+if(op.requestBody){const [mime,content]=Object.entries(op.requestBody.content)[0];const file=mime==='application/x-ndjson';
+ const body=inputFor('body',mime,box,file?'input':'textarea');if(file){body.type='file';body.accept='.jsonl,.ndjson';body.required=true}else body.value=JSON.stringify(content.example||{},null,2)}
+}
+el('route').onchange=draw;
+el('form').onsubmit=async e=>{e.preventDefault();let {path,method,op}=ops[el('route').value];const query=new URLSearchParams(),headers={};let body;
+try{el('send').disabled=true;el('download').hidden=true;if(blobUrl)URL.revokeObjectURL(blobUrl);el('reply').textContent='';el('status').textContent='…';
+for(const p of op.parameters){const val=el('f-'+p.name).value;if(!val)continue;if(p.in==='path')path=path.replace('{'+p.name+'}',encodeURIComponent(val));else if(p.in==='query')query.set(p.name,val);else headers[p.name]=val}
+if(op.requestBody){const mime=Object.keys(op.requestBody.content)[0];headers['Content-Type']=mime;body=mime==='application/x-ndjson'?el('f-body').files[0]:el('f-body').value}
+const r=await fetch(path+(query.size?'?'+query:''),{method,headers,body});el('status').textContent=r.status+' '+r.statusText;
+if((r.headers.get('content-type')||'').includes('application/zip')){blobUrl=URL.createObjectURL(await r.blob());const a=el('download');a.href=blobUrl;a.download='apt-results.zip';a.hidden=false}
+else el('reply').textContent=JSON.stringify(await r.json(),null,2);
+}catch(err){el('status').textContent=String(err)}finally{el('send').disabled=false}};
+boot().catch(err=>{el('status').textContent=String(err);el('send').disabled=true});
+</script></html>

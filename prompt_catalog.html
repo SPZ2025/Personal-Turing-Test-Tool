@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>语料生产提示词</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#182c28;font:16px/1.6 system-ui,sans-serif}main{max-width:1290px;margin:auto;padding:30px clamp(14px,3vw,45px)}header{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #315547;margin-bottom:22px}h1{font:600 clamp(24px,4vw,37px)/1.3 Georgia,serif;margin:8px 0 20px}h2{font-size:23px;line-height:1.4}h3{font-size:14px;color:#536b60}button,textarea{font:inherit}button{padding:6px 14px;background:white;border:1px solid #84968b;cursor:pointer;border-radius:4px}section.layout{display:grid;grid-template-columns:minmax(220px,0.8fr) minmax(0,2.3fr);gap:24px}nav{align-self:start}nav a{display:block;color:#29473c;text-decoration:none;padding:6px 10px;border-left:3px solid transparent}nav a[aria-current=true]{border-color:#256149;background:#e1eadd;font-weight:650}article{background:white;padding:clamp(16px,3vw,36px);border-top:3px solid #ac9469}article h2{margin-top:0}small{display:block;color:#586760;overflow-wrap:anywhere}pre{font:16px/1.8 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #ddd;padding-top:18px}textarea{padding:12px;width:100%;min-height:95px}label{display:block;font-weight:600;margin-bottom:6px}@media(max-width:750px){section.layout{grid-template-columns:1fr}nav{max-height:230px;overflow:auto;border-bottom:1px solid #aaa}}
+</style>
+<style>
+header{flex-wrap:wrap;gap:8px;padding-bottom:12px}header h1{margin:8px auto 8px 0}
+select{font:inherit;padding:6px 10px;border:1px solid #84968b;border-radius:4px;background:white}
+:focus-visible{outline:3px solid #176e9a;outline-offset:3px}#back{color:#29473c}
+</style>
+<main><header><h1 id="heading">语料生产提示词</h1><button id="download"></button>
+<select id="language" aria-label="界面与当前提示词语言 / Interface and current prompt language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select></header>
+<a id="back" hidden></a>
+<section class="layout"><nav id="index"></nav><article><h2 id="title"></h2><small id="source"></small><small id="uses"></small><pre id="content"></pre><label id="noteLabel" for="note"></label><textarea id="note"></textarea><small id="status" aria-live="polite"></small></article></section></main>
+<script id="dataset" type="application/json">CATALOG_PAYLOAD</script>
+<!--LANGUAGE_CONTROL-->
+<script>
+'use strict';
+const items=JSON.parse(document.getElementById('dataset').textContent);
+const el=id=>document.getElementById(id);
+const key='apt-review-notes-v1';
+let notes={},current,version;
+try{notes=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+const lang=makeLanguageControl(render);
+const t=lang.text;
+// Archived jobs can contain exactly the current runtime text. Each keeps a link.
+const anchor=item=>(item.uses?'archive-':'')+item.id;
+const title=item=>t(item.title,item.title_en || item.title);
+function render(){
+  document.title=el('heading').textContent=t('语料生产提示词','Production prompts');
+  el('index').setAttribute('aria-label',t('按阶段跳转','Browse by stage'));
+  el('download').textContent=t('导出批注','Export notes');
+  el('noteLabel').textContent=t('此版本批注','Notes on this version');
+  el('note').placeholder=t('可粘贴原句，再写修改意见','Quote a line and add your comments');
+  el('back').hidden=location.pathname!=='/prompts';
+  el('back').href='/?lang='+lang.code;
+  el('back').textContent=t('← 返回语料阅览','← Back to corpus browser');
+  el('index').replaceChildren();
+  for(const group of new Set(items.map(x=>x.group))){
+    const groupItems=items.filter(x=>x.group===group);
+    const h=document.createElement('h3');h.textContent=t(group,groupItems[0].group_en);el('index').append(h);
+    for(const item of groupItems){
+      const a=document.createElement('a');a.href='#'+anchor(item);a.textContent=title(item);el('index').append(a);
+    }
+  }
+  show();
+}
+function show(){
+  const hash=location.hash.slice(1);
+  current=items.find(x=>anchor(x)===hash)||items.find(x=>x.id===hash)||items[0];
+  version=current.versions?.[lang.code] || current;
+  for(const a of el('index').querySelectorAll('a'))a.setAttribute('aria-current',String(a.hash==='#'+anchor(current)));
+  el('title').textContent=title(current);el('content').textContent=version.text;
+  el('source').textContent=version.source;
+  el('uses').textContent=current.uses ? t('存档原文 · 使用记录 ','As issued · Used in ')+
+    Object.entries(current.uses).map(([k,n])=>k+' × '+n).join(', ') :
+    t('当前中文生产提示词','Current English production prompt');
+  el('note').value=notes[version.id]||'';el('status').textContent='';
+}
+el('note').oninput=()=>{
+  notes[version.id]=el('note').value;
+  try{localStorage.setItem(key,JSON.stringify(notes));el('status').textContent=t('批注已保存在本浏览器','Note saved in this browser');}
+  catch{el('status').textContent=t('请导出批注以保存本次修改','Export your notes to save this edit');}
+};
+el('download').onclick=()=>{
+  const rows=[];
+  for(const item of items){
+    for(const [language,prompt] of Object.entries(item.versions || {original:item})){
+      if(!notes[prompt.id]?.trim())continue;
+      rows.push({title:title(item),scope:t(item.group,item.group_en),source:prompt.source,
+        prompt_language:language,prompt_sha256:prompt.id,prompt:prompt.text,note:notes[prompt.id]});
+    }
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));
+  a.download=t('语料生产提示词批注.json','production-prompt-notes.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+window.addEventListener('hashchange',show);render();
+</script></html>

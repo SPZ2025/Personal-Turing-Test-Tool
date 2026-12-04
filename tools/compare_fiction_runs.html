@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APT-Bench · 小说实验对读</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f5;color:#223029;font:16px/1.6 Inter,"Microsoft YaHei",sans-serif}header{background:#193b35;color:white;padding:12px clamp(16px,4vw,64px);display:flex;justify-content:space-between;align-items:center}header b{font:600 22px Georgia,serif}main{max-width:1440px;margin:auto;padding:26px clamp(16px,4vw,64px) 60px}h1{font:600 clamp(28px,3.6vw,44px)/1.25 Georgia,"Songti SC",SimSun,serif;margin:0 0 8px}.tools,.switch{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.tools{margin:18px 0 12px}.muted{color:#58675e;font-size:14px}.switch{margin:18px 0}button,select{font:inherit;background:white;color:#253d31;border:1px solid #aabaaf;border-radius:5px;padding:5px 10px;max-width:100%}button{cursor:pointer}button[aria-pressed=true]{background:#245342;color:white}button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #6084be;outline-offset:2px}.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.panel{background:white;border:1px solid #d3dbd3;border-top:3px solid #67826f;border-radius:4px;padding:14px clamp(14px,2vw,30px)}.panel h2{margin:0 0 14px;border-bottom:1px solid #dae2da;padding-bottom:8px;font-size:18px}.body{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.9 Georgia,"Songti SC",SimSun,serif}details{margin:12px 0 18px}summary{cursor:pointer;color:#204a37}dt{margin-top:12px;font-weight:600}dd{margin:4px 0;white-space:pre-wrap}ol{padding-left:1.3em}#sourceBox{margin-bottom:14px}@media(max-width:740px){.columns{grid-template-columns:1fr}}
+</style>
+<header><b>APT-Bench</b><select id="language" aria-label="界面语言 / Interface language"><option value="zh">中文</option><option value="en">English</option></select></header>
+<main><h1 id="title"></h1><div id="coverage" class="muted"></div><div class="tools"><label for="choice" id="which"></label><select id="choice"></select></div>
+<div class="switch" id="modes"></div><details id="taskBox"><summary id="taskHeading"></summary><div class="columns" id="tasks"></div></details><div class="columns" id="pieces"></div></main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent);
+/*LANGUAGE*/
+const language=makeLanguageControl(render);
+const url=new URL(location.href);
+const modes=['first','second','both'];let mode=modes.includes(url.searchParams.get('view'))?url.searchParams.get('view'):'both';
+let index=data.rows.findIndex(r=>encodeURIComponent(JSON.stringify(r.key))===location.hash.slice(1));if(index<0)index=0;
+const words={en:{title:'Fiction experiment comparison',which:'Passage',source:'Original',both:'Compare drafts',tasks:'Read both writing tasks',coverage:'Shared passages / completed in A / completed in B',fields:['Opening situation','Dramatic pressure','Narrative progression','Perspective','Writing constraints']},zh:{title:'小说实验对读',which:'篇目',source:'原作',both:'两稿并排',tasks:'展开两份实际写作任务',coverage:'可对照篇数 / A 组完成篇数 / B 组完成篇数',fields:['开场处境','场景张力','叙事推进','叙事视角','成文要求']}};
+const keys=['scene_premise','dramatic_pressure','narrative_progression','perspective','writing_constraints'];
+function make(tag,cls='',text=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;return n}
+function panel(label,child){const box=make('section','panel');box.append(make('h2','',label),child);return box}
+function render(){
+ const w=words[language.code],r=data.rows[index];document.title=w.title+' · APT-Bench';
+ $('title').textContent=w.title;$('which').textContent=w.which;
+ $('coverage').textContent=w.coverage+'　'+data.rows.length+' / '+data.left+' / '+data.right;
+ $('choice').value=index;$('taskHeading').textContent=w.tasks;
+ $('modes').replaceChildren();[w.source+' / A',w.source+' / B',w.both].forEach((label,i)=>{
+ const b=make('button','',label);b.setAttribute('aria-pressed',String(mode===modes[i]));b.onclick=()=>{mode=modes[i];saveState();render()};$('modes').append(b)});
+ $('tasks').replaceChildren();for(const [i,t] of r.tasks.entries()){const dl=make('dl');keys.forEach((k,j)=>{const dd=make('dd');
+ if(Array.isArray(t[k])){const ol=make('ol');t[k].forEach(x=>ol.append(make('li','',x)));dd.append(ol)}else dd.textContent=t[k];
+ dl.append(make('dt','',w.fields[j]),dd)});$('tasks').append(panel((i===0?'A · ':'B · ')+data.labels[i],dl))}
+ const d=i=>panel((i===0?'A · ':'B · ')+data.labels[i],make('div','body',r.drafts[i]));
+ $('pieces').replaceChildren(...(mode==='both'?[d(0),d(1)]:[panel(w.source,make('div','body',r.source)),d(mode==='first'?0:1)]));
+}
+function saveState(){const v=new URL(location.href);v.searchParams.set('lang',language.code);v.searchParams.set('view',mode);v.hash=encodeURIComponent(JSON.stringify(data.rows[index].key));try{history.replaceState(null,'',v)}catch{}}
+data.rows.forEach((r,i)=>{const n=make('option','',r.title?r.title+' · '+r.key[r.key.length-1]:r.key.filter(Boolean).join(' · '));n.value=i;$('choice').append(n)});
+$('choice').onchange=()=>{index=Number($('choice').value);saveState();render()};
+render();
+</script></html>

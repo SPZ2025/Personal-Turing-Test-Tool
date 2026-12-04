@@ -1,0 +1,339 @@
+"""Local-only REST workbench for corpus preparation, reviews, tasks and exports."""
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import review_client
+import workbench_store as artifacts
+from workbench_service import ApiError, Workbench, allow_fields, choice, fingerprint, integer, read, workspace_lock
+from workbench_spec import specification
+
+ROOT = Path(__file__).resolve().parent
+MAX_UPLOAD = 64 * 1024 * 1024
+MAX_JSON = 8 * 1024 * 1024
+ASSETS = {'/': ('workbench.html','text/html'), '/workbench_ui.js': ('workbench_ui.js','text/javascript'),
+          '/examples/upload/chapter-01.zh.txt': ('examples/upload/chapter-01.zh.txt','text/plain'),
+          '/examples/upload/chapter-01.en.txt': ('examples/upload/chapter-01.en.txt','text/plain'),
+          '/ui_language.js': ('ui_language.js','text/javascript'), '/docs': ('workbench_docs.html','text/html'),
+          '/examples/source_units.jsonl': ('examples/source_units.jsonl','application/x-ndjson'),
+          '/examples/studio_sample.en.jsonl': ('examples/studio_sample.en.jsonl','application/x-ndjson'),
+          '/examples/studio_sample.zh.jsonl': ('examples/studio_sample.zh.jsonl','application/x-ndjson'),
+          '/examples/source_units.zh.jsonl': ('examples/source_units.zh.jsonl','application/x-ndjson')}
+METHODS = [(re.compile(re.sub(r'\{\w+\}', '[^/]+', path)), set(v.upper() for v in ops))
+           for path, ops in specification()['paths'].items()]
+
+
+def json_object(raw):
+    def unique(pairs):
+        obj = {}
+        for key, val in pairs:
+            if key in obj:
+                raise ValueError('Duplicate JSON key: ' + key)
+            obj[key] = val
+        return obj
+    result = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique,
+                        parse_constant=invalid_number)
+    if not isinstance(result, dict):
+        raise ValueError('Expected a JSON object')
+    return result
+
+
+def invalid_number(_):
+    raise ValueError('Non-finite JSON number')
+
+
+def make_handler(app, provider=None):
+    # Each server instance owns a session-only connection. In-flight requests
+    # keep the configuration they started with when another tab changes it.
+    connection = [provider]
+    class Handler(BaseHTTPRequestHandler):
+        server_version = 'APT-Workbench/1'
+        timeout = 45
+
+        def send_data(self, data, code=200, mime='application/json; charset=utf-8', location=None):
+            if not isinstance(data, bytes):
+                data = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+            self.send_response(code)
+            self.send_header('Content-Type', mime)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Referrer-Policy','no-referrer')
+            self.send_header('X-Frame-Options','DENY')
+            if location:
+                self.send_header('Location', location)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def raw(self, media, limit, *, optional=False):
+            if self.headers.get('Transfer-Encoding'):
+                raise ApiError(400,'invalid_transfer','Use a body with Content-Length.')
+            header = self.headers.get('Content-Length')
+            if header is None:
+                if optional:
+                    return b''
+                raise ApiError(411,'length_required','Content-Length is required.')
+            if not header.isascii() or not header.isdecimal():
+                raise ValueError('Invalid Content-Length')
+            size = int(header)
+            if size > limit:
+                raise ApiError(413,'body_too_large',f'Maximum allowed bytes: {limit}')
+            if not size and optional:
+                return b''
+            body = self.rfile.read(size)
+            if len(body) != size:
+                raise ValueError('Incomplete request body')
+            if self.headers.get_content_type() not in media:
+                raise ApiError(415,'unsupported_media_type','Expected '+', '.join(sorted(media)))
+            return body
+
+        def body(self, *, optional=False):
+            raw = self.raw({'application/json'}, MAX_JSON, optional=optional)
+            return json_object(raw) if raw else {}
+
+        def guard(self):
+            host = self.headers.get('Host','').lower()
+            port = self.server.server_port
+            allowed = {f'localhost:{port}', f'127.0.0.1:{port}'}
+            if port==80:
+                allowed.update(('localhost','127.0.0.1'))
+            if host not in allowed or (self.command!='GET' and self.headers.get('Sec-Fetch-Site')=='cross-site'):
+                raise ApiError(403,'local_only','Use the local workbench origin.')
+            origin = self.headers.get('Origin')
+            if origin and origin.lower() != 'http://' + host:
+                raise ApiError(403,'wrong_origin','Cross-origin requests are disabled.')
+
+        def handle_route(self):
+            self.guard()
+            url = urlsplit(self.path)
+            path = url.path
+            method=self.command
+            query=parse_qs(url.query,keep_blank_values=True)
+            def param(name, default):
+                values=query.get(name,[default])
+                if len(values)!=1:
+                    raise ValueError('Repeated query parameter: '+name)
+                return values[0]
+            if method=='GET' and path in ASSETS:
+                name, mime=ASSETS[path]
+                return self.send_data((ROOT/name).read_bytes(),mime=mime+'; charset=utf-8')
+            if method=='GET' and path=='/openapi.json':
+                return self.send_data(specification())
+            prefix = '/api/v1/'
+            if not path.startswith(prefix):
+                raise ApiError(404,'not_found','Unknown route')
+            methods = next((verbs for pattern, verbs in METHODS if pattern.fullmatch(path)), None)
+            if methods is None:
+                raise ApiError(404,'not_found','Unknown route')
+            if method not in methods:
+                permitted=', '.join(sorted(methods))
+                self.send_response(405)
+                self.send_header('Allow',permitted)
+                data=json.dumps({'error':{'code':'method_not_allowed','message':'Use '+permitted}}).encode()
+                self.send_header('Content-Type','application/json')
+                self.send_header('Content-Length',str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            s=[unquote(piece) for piece in path[len(prefix):].split('/')]
+            if s==['model-connection']:
+                if method=='PUT':
+                    b=self.body()
+                    allow_fields(b,('endpoint','model','key'))
+                    endpoint,model,key=b.get('endpoint'),b.get('model'),b.get('key')
+                    if not all(isinstance(x,str) and x.strip() and len(x)<2048 for x in (endpoint,model)):
+                        raise ValueError('Enter the complete endpoint URL and model name.')
+                    endpoint,model=endpoint.strip(),model.strip()
+                    parsed=urlsplit(endpoint)
+                    local=parsed.hostname in ('localhost','127.0.0.1','::1')
+                    if (not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.query
+                            or not (parsed.scheme=='https' or (local and parsed.scheme=='http'))
+                            or any(c.isspace() for c in endpoint)):
+                        raise ValueError('Use HTTPS or a local HTTP model address without URL credentials or query parameters.')
+                    if key is not None and (not isinstance(key,str) or len(key)>8192 or any(ord(c)<32 for c in key)):
+                        raise ValueError('Invalid credential.')
+                    connection[0]=dict(endpoint=endpoint,model=model,key=key or None)
+                elif method=='DELETE':
+                    connection[0]=None
+                cfg=connection[0]
+                return self.send_data(dict(configured=bool(cfg),service=urlsplit(cfg['endpoint']).hostname if cfg else None,
+                                           model=cfg['model'] if cfg else None))
+            provider=connection[0]
+            if method=='GET' and s==['health']:
+                return self.send_data(dict(version='1',model_ready=app.model_ready(),model_service=bool(provider),
+                                           max_upload_bytes=MAX_UPLOAD))
+            if s==['datasets']:
+                if method=='GET':
+                    return self.send_data({'items':app.store.datasets()})
+                if method=='POST':
+                    raw=self.raw({'application/x-ndjson','application/jsonl','application/octet-stream'},MAX_UPLOAD)
+                    row=app.store.upload(raw, param('name','chapters.jsonl'))
+                    return self.send_data(row,201,location=prefix+'datasets/'+row['id'])
+            if method=='GET' and len(s)==2 and s[0]=='datasets':
+                return self.send_data(app.store.dataset(s[1]))
+            if method=='GET' and len(s) in (3,4) and s[0]=='datasets' and s[2]=='units':
+                if len(s)==4:
+                    return self.send_data(app.store.unit(s[1],s[3]))
+                offset=integer(int(param('offset','0')),'offset',0,2**31-1)
+                limit=integer(int(param('limit','20')),'limit',1,100)
+                return self.send_data(app.store.units(s[1],param('q',''),offset,limit))
+            if s==['runs']:
+                if method=='GET':
+                    return self.send_data({'items':app.all_runs()})
+                if method=='POST':
+                    row=app.create(self.body(),self.headers.get('Idempotency-Key'))
+                    return self.send_data(row,202,location=prefix+'runs/'+row['id'])
+            if len(s)<2 or s[0]!='runs':
+                raise ApiError(404,'not_found','Unknown resource')
+            rid=s[1]
+            tail=s[2:]
+            if tail==['sampling'] and method=='GET':
+                run=app.get(rid)
+                if run['config']['kind']!='corpus':
+                    raise ApiError(404,'not_found','Sampling applies to corpus extraction.')
+                path=app.folder(rid)/'engine'/'sampling_report.json'
+                return self.send_data({'report':read(path) if path.is_file() else None})
+            if not tail and method=='GET':
+                return self.send_data(app.get(rid))
+            if tail==['resume'] and method=='POST':
+                allow_fields(self.body(optional=True),())
+                return self.send_data(app.resume(rid),202)
+            if tail==['jobs'] and method=='GET':
+                return self.send_data({'items':app.pending(rid)})
+            if len(tail)>=2 and tail[0]=='jobs':
+                jid=tail[1]
+                if len(tail)==2 and method=='GET':
+                    job=next((j for j in app.pending(rid) if j['id']==jid),None)
+                    if job is None:
+                        raise KeyError('Unknown pending job')
+                    return self.send_data(job)
+                if len(tail)==2 and method=='PUT':
+                    run=app.submit(rid,jid,self.body(),self.headers.get('X-Review-Token'))
+                    return self.send_data(run)
+                if tail[2:]==['claim'] and method=='POST':
+                    b=self.body()
+                    allow_fields(b,('owner','ttl_seconds'))
+                    return self.send_data(app.claim(rid,jid,b.get('owner'),b.get('ttl_seconds',300)))
+                if tail[2:]==['execute'] and method=='POST':
+                    allow_fields(self.body(optional=True),())
+                    if not provider:
+                        raise ApiError(409,'model_service_unconfigured','Configure --endpoint and --model at startup.')
+                    job=next((j for j in app.pending(rid) if j['id']==jid),None)
+                    if job is None:
+                        raise ApiError(409,'not_pending','The job is not pending.')
+                    lease=app.claim(rid,jid,'configured-model',300)
+                    try:
+                        answer=review_client.complete(job['packet'],provider['endpoint'],provider['model'],provider['key'],120)
+                        payload={'actor':'workbench-'+jid,'model':provider['model'],'response':answer}
+                        run=app.submit(rid,jid,payload,lease['token'])
+                    except ApiError:
+                        raise
+                    except (ValueError, OSError, KeyError, IndexError, TypeError) as error:
+                        raise ApiError(502,'model_job_failed','Model request failed or response did not match the job contract.') from error
+                    finally:
+                        with app.lock(rid):
+                            file=app.folder(rid)/'leases'/fingerprint(jid)
+                            if file.exists() and read(file)['token']==lease['token']:
+                                file.unlink()
+                    return self.send_data(run)
+            if tail and tail[0] in ('results','annotations','download'):
+                cfg, work, folder=app.output(rid)
+                if len(tail) in (2,3) and tail[0]=='results' and method=='GET':
+                    if len(tail)==3:
+                        return self.send_data(artifacts.result(cfg,work,tail[1],tail[2]))
+                    offset=integer(int(param('offset','0')),'offset',0,2**31-1)
+                    limit=integer(int(param('limit','20')),'limit',1,100)
+                    decision = param('decision','')
+                    notes = ()
+                    if decision:
+                        choice(decision, ('unmarked', *artifacts.DECISIONS), 'decision')
+                        with app.lock(rid):
+                            notes = artifacts.list_annotations(folder)
+                    return self.send_data(artifacts.results(cfg,work,tail[1],param('q',''),offset,limit,
+                                                            decision=decision, notes=notes))
+                if tail==['annotations'] and method=='GET':
+                    with app.lock(rid):
+                        notes=artifacts.list_annotations(folder)
+                    return self.send_data({'items':notes})
+                if len(tail)==3 and tail[0]=='annotations' and method=='PUT':
+                    b=self.body()
+                    allow_fields(b,('decision','note'))
+                    decision=choice(b.get('decision'),('accept','reject','flag'),'decision')
+                    note=b.get('note','')
+                    if not isinstance(note,str) or len(note)>12000:
+                        raise ValueError('note must be text up to 12000 characters')
+                    with app.lock(rid):
+                        artifacts.result(cfg,work,tail[1],tail[2])
+                        item=artifacts.set_annotation(folder,tail[1],tail[2],decision,note)
+                    return self.send_data(item)
+                if tail==['download'] and method=='GET':
+                    selection=choice(param('selection','all'),('all','accepted','training'),'selection')
+                    suffix='-'+selection if selection!='all' else ''
+                    with app.lock(rid):
+                        try:
+                            archive=artifacts.download(cfg,work,folder,selection)
+                        except artifacts.EmptySelection as error:
+                            raise ApiError(409,'empty_selection',str(error)) from error
+                        with archive.open('rb') as stream:
+                            self.send_response(200)
+                            self.send_header('Content-Type','application/zip')
+                            self.send_header('Content-Length',str(os.fstat(stream.fileno()).st_size))
+                            self.send_header('Content-Disposition',f'attachment; filename="apt-{rid}{suffix}.zip"')
+                            self.send_header('Cache-Control','no-store')
+                            self.end_headers()
+                            shutil.copyfileobj(stream,self.wfile)
+                    return
+            raise ApiError(404,'not_found','Unknown route or method.')
+
+        def dispatch(self):
+            try:
+                self.handle_route()
+            except (ConnectionResetError,BrokenPipeError,TimeoutError):
+                self.close_connection=True
+            except ApiError as error:
+                self.send_data({'error':{'code':error.code,'message':str(error)}},error.status)
+            except (KeyError,FileNotFoundError) as error:
+                self.send_data({'error':{'code':'not_found','message':str(error)}},404)
+            except (ValueError,UnicodeError) as error:
+                self.send_data({'error':{'code':'invalid_input','message':str(error)}},422)
+            except Exception:
+                logging.exception('Workbench operation failed')
+                self.send_data({'error':{'code':'internal_error','message':'Operation failed; see the local server log.'}},500)
+        do_GET=do_POST=do_PUT=do_PATCH=do_DELETE=dispatch
+    return Handler
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data-dir',type=Path,default=Path.home()/'.apt-bench'/'workbench')
+    parser.add_argument('--port',type=int,default=8000)
+    parser.add_argument('--model-path',type=Path,default=os.environ.get('APT_E5_MODEL_PATH'))
+    parser.add_argument('--endpoint',help='Optional complete Chat Completions URL')
+    parser.add_argument('--model',help='Model served by the endpoint')
+    parser.add_argument('--key-env',help='Name of environment variable for the optional service credential')
+    a=parser.parse_args()
+    if bool(a.endpoint)!=bool(a.model) or (a.key_env and (not a.endpoint or not os.environ.get(a.key_env))):
+        parser.error('Supply --endpoint and --model together; --key-env must name an existing credential.')
+    provider=dict(endpoint=a.endpoint,model=a.model,key=os.environ.get(a.key_env) if a.key_env else None) if a.endpoint else None
+    with workspace_lock(a.data_dir):
+        app=Workbench(a.data_dir,a.model_path)
+        try:
+            with ThreadingHTTPServer(('127.0.0.1',a.port),make_handler(app,provider)) as server:
+                print(f'http://127.0.0.1:{server.server_port}/',flush=True)
+                try:
+                    server.serve_forever()
+                except KeyboardInterrupt:
+                    pass
+        finally:
+            app.close()
+
+
+if __name__=='__main__':
+    main()
+

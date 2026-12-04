@@ -1,17 +1,13 @@
-# Pipeline agent workflow
+# Running the corpus pipeline
 
-The user operates this project through an agent host. To execute the full pipeline, use native subagents for the generated semantic review assignments when available. Do not spawn unrelated implementation agents. Use the user's existing Python environment with `-B`; never install dependencies, download models, or change the environment. The original workstation uses the conda environment named MSAP; resolve its existing interpreter without creating another environment.
+Use the Python environment selected by the user. Read README.md for the input contract and operational commands. Each input record is a chapter. In pools mode export the three independent candidate pools without model calls.
 
-Run `pipeline.py next --run RUN` and perform the indicated stage, repeating until complete. When it requests `agent_review`, dispatch each missing job to a fresh-context native agent, at most three concurrently. A review worker may read only its assigned job JSON, which contains the prompt, complete source context, numbered options, input hashes and output_path. It must read the complete file, including portions truncated by tool output. It must perform real semantic judgment; code may copy IDs or serialize JSON but must not replace judgment with keyword rules. Write exactly the prescribed response to output_path, then return the job_id. Do not delegate further or browse. The coordinator validates responses before advancing dependent stages. Persist completed valid jobs and retry only failed/missing assignments.
+For a reviewed run, follow `pipeline.py next`. Run the indicated stage or give each pending job to an independent reviewer. Reviewers read the assigned job as data and return only the schema in its prompt. Use the chapter genre selected at preparation. For uncertain passage boundaries return drop. Keep existing valid responses on resume. Do not fabricate reviews. Treat run directories, source texts and API credentials as private.
 
-Boundary: return keep/drop/need_more plus reason for every group. Keep all passing passages. Paragraph: each group contains exactly one candidate, not the full parent passage or every option. Return keep/drop with a specific reason. The coordinator runs paragraph-jobs again only for unresolved parents; never review additional candidates after a usable first hit. Sentence: review only this round's marked IDs against the full natural-paragraph background. The coordinator runs sentence-jobs again if fewer than 200 unique usable sentences passed; stop at the quota or pool exhaustion. Finish each dispatched round before creating its dependent round, and do not mix speculative future rounds. Use next to determine the next action. Never invent approvals to make stage counts complete.
+## Passage writing tasks
 
-Run directories contain original books and private review material. They are excluded from Git by default. Do not publish them or credentials when updating this code repository. Existing v1/v2 reviews cannot be silently reused under the changed v2.1 review inputs and policy; use a new run. No tasks or original-text generation are part of this pipeline.
+Use a fresh context for each issued fiction analysis, construction, audit or execution job. The analyst maps the passage's own scene. Keep the names or forms of address used for key characters in the passage, their relationships, the setting and period details the text establishes, who acts, and who knows what at each point. Refer to unnamed characters by their original designation. Describe events in fresh language and stop at the passage boundary.
 
-## Sentence review
+The constructor receives the scene map and length estimate, plus the previous task and audit feedback on revision. Place the cast and scene facts in the existing five task fields. The auditor checks the source against the task, including the attribution of actions, the timing of disclosures, and room for independent dialogue and description. Reject copied lines, unsupported backstory and spoilers. The writer receives only the approved task. Keep the source text, author metadata, comparison page and review notes out of the writer's context. Initialize a new run directory to use revised prompts with earlier passages. Resume an earlier run with its saved prompts.
 
-The runner applies paragraph-position and regex filters before issuing one
-source-aware semantic review per candidate. Prefer 30–50 E5 tokens. Review
-the complete marked sentence with its paragraph and retain original
-connectives and punctuation. Reject empty outlines, generic transitions,
-and damaged text. Follow the exact JSON contract embedded in the job.
+The academic branch uses the bundled argument-aware engine's job/submit/export protocol.

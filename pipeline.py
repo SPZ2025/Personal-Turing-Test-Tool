@@ -11,6 +11,7 @@ import re
 import sys
 import input_data
 import incremental
+import sampling
 from source_utils import MIN_TOKENS, MAX_TOKENS, TARGET_TOKENS
 
 from source_utils import paragraphs, trim, clean_heading, map_spans, restore, overlap, text_key
@@ -18,16 +19,24 @@ from source_utils import compact_blank_lines, source_excerpt
 from chapter_structure import structure, clean_chapter, subtract
 from sentence_utils import reject_sentence, sentence_spans
 from input_data import load_units
+from prompt_templates import LANGUAGES, template
 
 ROOT = Path(__file__).resolve().parent
 PROMPTS = {kind: ROOT / f'prompts/cascade_{kind}.md' for kind in ('boundary', 'paragraph', 'sentence')}
+EXECUTION_RULES = {
+    'en': ['Read only this assignment. No web, no source modifications.',
+           'Return the JSON object described by the prompt.',
+           'Write complete UTF-8 JSON to output_path. Reply only job_id.'],
+    'zh': ['只读本次派单，不联网，不修改原文。',
+           '按提示词要求返回 JSON 对象。',
+           '将完整的 UTF-8 JSON 写入 output_path，回复中只给出 job_id。']
+}
 COUNTER = None
-REVISION = '614241f622f53c4eeff9890bdc4f31cfecc418b3'
-TOKENIZER = Path.home() / '.cache/huggingface/hub/models--intfloat--multilingual-e5-small/snapshots' / REVISION / 'tokenizer.json'
+TOKENIZER = None
 SENTENCE_TARGET = 200
 SENTENCE_PREFERRED = (30, 50)
-POLICY = {'version': '3.1', 'paragraph_search': 'first_acceptable', 'sentence_review': 'regex_then_agent', 'passage_selection': 'all_keep', 'paragraph_limit_per_parent': 1,
-          'paragraph_pool': 'all_not_passed', 'sentence_scope': 'all_source_minus_selected_targets'}
+POLICY = {'version': '4.0', 'paragraph_search': 'first_acceptable', 'sentence_review': 'regex_then_agent', 'passage_selection': 'keep_unique', 'paragraph_limit_per_parent': 1,
+          'paragraph_search_limit': 20, 'sentence_context_limit': 1, 'paragraph_pool': 'all_unused', 'sentence_scope': 'all_source_minus_selected_targets'}
 
 
 def read(path):
@@ -42,7 +51,8 @@ def read(path):
 
 
 def rows(path):
-    return [json.loads(s) for s in Path(path).read_text(encoding='utf-8-sig').splitlines() if s.strip()]
+    with Path(path).open(encoding='utf-8-sig') as source:
+        return [json.loads(line) for line in source if line.strip()]
 
 
 def write(path, value):
@@ -81,12 +91,25 @@ def count(text):
 def verify_protocol(run):
     protocol = read(run / 'protocol.json')
     assert protocol['policy'] == POLICY, 'Policy changed; use a new run.'
-    for kind, path in PROMPTS.items():
-        assert sha(path.read_text(encoding='utf-8')) == protocol['prompts'][kind], 'Prompt changed; use a new run.'
+    templates = run_templates(protocol)
+    if 'genre' in protocol:
+        assert digest(templates[protocol['genre']]) == protocol['genre_prompt_hash'], 'Genre prompt changed.'
+    for stage in PROMPTS:
+        assert sha(templates[stage]) == protocol['prompts'][stage], 'Prompt changed; use a new run.'
     assert hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest() == protocol['source_sha256'], 'Source changed.'
     assert hashlib.sha256(TOKENIZER.read_bytes()).hexdigest() == protocol['tokenizer_sha256'], 'Tokenizer changed.'
+    migration = None
     for relative, expected in protocol['code_sha256'].items():
-        assert hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected, 'Code changed; use a new run.'
+        actual = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+        if actual != expected and 'sampling' not in protocol:
+            # Allow only the audited previous release -> this release transition.
+            # Its runs keep the original E5 source, scope, selection, counts and prompts.
+            if migration is None:
+                migration = read(ROOT/'tools/corpus_compatibility.json')
+            if (migration['pairs'].get(relative) == [expected,actual] and
+                    hashlib.sha256((ROOT/'sampling.py').read_bytes()).hexdigest() == migration['sampling_sha256']):
+                continue
+        assert actual == expected, 'Code changed; use a new run.'
     return protocol
 
 
@@ -98,6 +121,7 @@ def source_row(chapter, start, end, kind):
     if kind in ('whole_chapter', 'semantic_split'):
         text, spans = compact_blank_lines(text, spans)
     return {k: chapter[k] for k in ('scholar_id', 'document_id', 'unit_id', 'chapter_id', 'chapter_title')} | {
+        'heading_path': chapter.get('heading_path', []),
         'source_spans': spans, 'start': spans[0][0], 'end': spans[-1][1],
         'text': text, 'token_count': count(text),
         'clean_start': start, 'clean_end': end, 'source_kind': kind,
@@ -123,85 +147,95 @@ def sentence_ranges(text, chinese=False):
     return sentence_spans(text)
 
 
-def prepare(run, author):
-    if run.exists():
-        protocol = verify_protocol(run)
+def genre_prompt(genre, language='zh'):
+    return template(genre, language)
+
+
+def review_templates(genre, language):
+    values = {stage: template(f'cascade_{stage}', language) for stage in PROMPTS}
+    if genre:
+        values[genre] = genre_prompt(genre, language)
+    return values
+
+
+def prompt_settings(genre, language):
+    templates = review_templates(genre, language)
+    return {'genre': genre, 'prompt_language': language, 'prompt_snapshot': templates,
+            'genre_prompt_hash': digest(templates[genre]),
+            'prompts': {stage: sha(templates[stage]) for stage in PROMPTS},
+            'execution_rules': EXECUTION_RULES[language]}
+
+
+def run_templates(protocol):
+    if 'prompt_language' in protocol:
+        assert protocol['prompt_language'] in LANGUAGES, 'Invalid protocol prompt language.'
+        return protocol['prompt_snapshot']
+    # Runs predating snapshots verified the original Chinese files by hash.
+    return review_templates(protocol.get('genre'), 'zh')
+
+
+def review_prompt(protocol, stage):
+    templates = run_templates(protocol)
+    prompt = templates[stage]
+    if 'genre' in protocol:
+        prompt += '\n\n' + templates[protocol['genre']]
+    return prompt
+
+
+def corpus_code_files():
+    names = ('pipeline.py', 'incremental.py', 'input_data.py', 'chapter_structure.py',
+             'sentence_utils.py', 'source_utils.py', 'prompt_templates.py', 'sampling.py')
+    files = [ROOT / name for name in names]
+    for package in ('segmentation_project', 'segmentation_split_toll'):
+        files.extend(sorted((ROOT / 'tools' / package).rglob('*.py')))
+    files.append(ROOT / 'tools/segmentation_split_toll/profile.json')
+    return files
+
+
+def prepare(run, author, genre='academic', prompt_language=None, *, density=True, mode='reviewed', sentence_cap=None):
+    protocol = verify_protocol(run) if run.exists() else None
+    if protocol:
         assert protocol['author'] == author
-    else:
-        run.mkdir(parents=True)
-        assert any(d['scholar_id'] == author for d, u in load_units().values()), 'Unknown author'
-        code_files = sorted(ROOT.glob('*.py')) + sorted((ROOT / 'tools').rglob('*.py')) + sorted((ROOT / 'tools').rglob('*.json'))
-        write(run / 'protocol.json', {'author': author, 'policy': POLICY,
-            'source_path': str(input_data.SOURCE_FILE), 'source_sha256': hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest(),
-            'model_path': str(TOKENIZER.parent), 'tokenizer_sha256': hashlib.sha256(TOKENIZER.read_bytes()).hexdigest(),
-            'code_sha256': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in code_files},
-            'prompts': {k: sha(p.read_text(encoding='utf-8')) for k, p in PROMPTS.items()},
-            'passage_tokens': [MIN_TOKENS, MAX_TOKENS], 'passage_target': TARGET_TOKENS, 'passage_preferred': [600, 1000],
-            'sentence_preferred_tokens': list(SENTENCE_PREFERRED), 'paragraph_tokens': [100, 300],
-            'paragraph_preferred_tokens': [100, 200], 'sentence_target': SENTENCE_TARGET,
-            'uniform_method': 'midpoint quantiles within the preferred sentence length tier, then within the remaining tier',
-            'created_at': datetime.now(timezone.utc).isoformat()})
+        if prompt_language and prompt_language != protocol.get('prompt_language', 'zh'):
+            raise ValueError('Prompt language differs from the existing run')
+        density = bool(protocol.get('sampling'))
     registry = {uid: value for uid, value in load_units().items() if value[0]['scholar_id'] == author}
     chapters = []
-    for uid, (doc, unit) in sorted(registry.items()):
-        if doc['document_id'] == 'scholar_032_doc_004' or 'prelude in rhyme' in unit['unit_title'].lower():
-            continue
+    for uid, (doc, unit) in (registry.items() if density else sorted(registry.items())):
         source = unit['text']
-        if author in ('scholar_031', 'scholar_032'):
-            from sentence_utils import exclusion, heading
-            raw = paragraphs(source)
-            tops = [(a, b, source[a:b].lstrip('# ').strip()) for a, b in raw if re.match(r'^#\s+\S', source[a:b])]
-            starts = sorted(set([0] + [a for a, b, s in tops]))
-            for i, a in enumerate(starts):
-                b = starts[i + 1] if i + 1 < len(starts) else len(source)
-                cuts = [(x, y) for x, y in raw if a <= x < y <= b and (heading(source[x:y]) or exclusion(source[x:y]))]
-                spans = subtract(a, b, cuts)
-                text = restore(source, spans)
-                if not text.strip():
-                    continue
-                ca, cb = trim(text, 0, len(text)); spans = map_spans(spans, ca, cb)
-                title = next((s for x, y, s in tops if x == a), unit['unit_title'])
-                chapters.append({'scholar_id': author, 'document_id': doc['document_id'], 'unit_id': uid,
-                    'chapter_id': f'{uid}@{a}:{b}', 'chapter_title': title, 'chapter_start': a, 'chapter_end': b,
-                    'source_spans': spans, 'text': restore(source, spans), 'removed_subheadings': [], 'review_flags': []})
-        else:
-            bounds, blocks = structure(unit, doc['document_id'])
-            if bounds and bounds[0][0] > 0:
-                stop = bounds[0][0]
-                if any(y - x > 250 and re.search(r'[.!?]', source[x:y]) and not source[x:y].startswith('#')
-                       for x, y in paragraphs(source[:stop])):
-                    bounds.insert(0, (0, stop, unit['unit_title']))
-            for a, b, title in bounds:
-                spans, removed, flags = clean_chapter(source, a, b, title, doc['document_id'], blocks)
-                # Confirmed Keynes display headings and running heads, not numeric data rows.
-                additional = []
-                if author == 'scholar_005':
-                    for x, y in paragraphs(source):
-                        value = source[x:y]
-                        if not a <= x < y <= b:
-                            continue
-                        if x == a and clean_heading(value) == title:
-                            additional.append((x, y))
-                        if not value.startswith('#'):
-                            continue
-                        s = re.sub(r'^#+\s*', '', value)
-                        if len(s) < 250 and (re.search(r'[A-Za-z]', s) or re.fullmatch(r'π|11|1', s)):
-                            additional.append((x, y))
-                            if not any(v['start'] == x for v in removed):
-                                removed.append({'start': x, 'end': y, 'title': s})
-                kept = [piece for x, y in spans for piece in subtract(x, y, additional)]
-                if not kept:
-                    continue
-                value = restore(source, kept); ca, cb = trim(value, 0, len(value))
-                spans = map_spans(kept, ca, cb)
-                if not spans:
-                    continue
-                chapters.append({'scholar_id': author, 'document_id': doc['document_id'], 'unit_id': uid,
-                    'chapter_id': f'{uid}@{a}:{b}', 'chapter_title': title, 'chapter_start': a, 'chapter_end': b,
-                    'source_spans': spans, 'text': restore(source, spans), 'removed_subheadings': removed, 'review_flags': flags})
+        for start, end, path in input_data.markdown_sections(source):
+            a, b = trim(source, start, end)
+            chapters.append({'scholar_id': author, 'document_id': doc['document_id'], 'unit_id': uid,
+                             'chapter_id': f'{uid}@{start}:{end}', 'heading_path': path,
+                             'chapter_title': path[-1]['title'] if path else unit['unit_title'],
+                             'chapter_start': start, 'chapter_end': end, 'source_spans': [[a, b]],
+                             'text': source[a:b], 'removed_subheadings': [], 'review_flags': []})
     for c in chapters:
         c['token_count'] = count(c['text'])
         assert restore(registry[c['unit_id']][1]['text'], c['source_spans']) == c['text']
+    if not registry:
+        raise ValueError('Unknown author')
+    if protocol is None:
+        settings = prompt_settings(genre, prompt_language or 'zh')
+        scheme = sampling.plan(sys.modules[__name__], chapters, mode, sentence_cap) if density else None
+        run.mkdir(parents=True)
+        protocol = {'author': author, 'policy': POLICY, **settings,
+            'source_path': str(input_data.SOURCE_FILE), 'source_sha256': hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest(),
+            'model_path': str(TOKENIZER.parent), 'tokenizer_sha256': hashlib.sha256(TOKENIZER.read_bytes()).hexdigest(),
+            'code_sha256': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in corpus_code_files()},
+            'passage_tokens': [MIN_TOKENS, MAX_TOKENS], 'passage_target': TARGET_TOKENS, 'passage_preferred': [600, 1000],
+            'sentence_preferred_tokens': list(SENTENCE_PREFERRED), 'paragraph_tokens': [100, 300],
+            'paragraph_preferred_tokens': [100, 200], 'sentence_target': scheme['targets']['sentences'] if scheme else SENTENCE_TARGET,
+            'uniform_method': 'midpoint quantiles within the preferred sentence length tier, then within the remaining tier',
+            'created_at': datetime.now(timezone.utc).isoformat()}
+        if scheme:
+            protocol['sampling'] = scheme
+        write(run/'protocol.json', protocol)
+    scheme = protocol.get('sampling')
+    if scheme:
+        scope = set(scheme['extraction_unit_ids'])
+        chapters = [c for c in chapters if c['unit_id'] in scope]
+        write(run/'sampling_report.json',scheme)
     path = run / 'chapters.jsonl'
     if path.exists():
         if rows(path) != chapters:
@@ -211,13 +245,14 @@ def prepare(run, author):
         write_rows(path, chapters)
     sys.path.insert(0, str(ROOT / 'tools'))
     from segmentation_project import LargeTextSegmenter
+    from segmentation_project.algorithm import InfeasibleSegmentationError
     import torch
     torch.set_num_threads(4)
     splitter = LargeTextSegmenter(model_path=TOKENIZER.parent, local_files_only=True, device='cpu', batch_size=16)
     candidates, status = [], []
     cache_index = {read(p)['input_hash']: p for p in (run / 'split_cache').glob('*.json')}
     for i, c in enumerate(chapters, 1):
-        binding = digest({'chapter': c, 'method': 'E5_DP_target800_v3'})
+        binding = digest({'chapter': c, 'method': 'E5_DP_density_v1' if scheme else 'E5_DP_target800_v3'})
         cache = cache_index.get(binding, run / 'split_cache' / (binding + '.json'))
         if cache.exists():
             result = read(cache); assert result['input_hash'] == binding
@@ -229,8 +264,8 @@ def prepare(run, author):
                 assert ''.join(f.text for f in split.fragments) == c['text']
                 result = {'input_hash': binding, 'status': split.status, 'refined': split.refined_candidates,
                           'parts': [[f.start, f.end] for f in split.fragments]}
-            except Exception as error:
-                result = {'input_hash': binding, 'status': 'failed', 'error': f'{type(error).__name__}: {error}', 'parts': []}
+            except InfeasibleSegmentationError as error:
+                result = {'input_hash': binding, 'status': 'no_feasible_partition', 'error': f'{type(error).__name__}: {error}', 'parts': []}
             write(cache, result)
         status.append({'chapter_id': c['chapter_id'], 'token_count': c['token_count'], **result})
         for a, b in result['parts']:
@@ -244,7 +279,8 @@ def prepare(run, author):
             r['crosses_subsections'] = any(r['start'] < h['start'] < r['end'] for h in c['removed_subheadings'])
             r['removed_subheadings'] = [h for h in c['removed_subheadings'] if r['start'] < h['start'] < r['end']]
             candidates.append(r)
-    candidates.sort(key=lambda p: (p['document_id'], p['unit_id'], p['start']))
+    if not scheme:
+        candidates.sort(key=lambda p: (p['document_id'], p['unit_id'], p['start']))
     for i, p in enumerate(candidates, 1):
         p['candidate_id'] = f'CP{i:05d}'
     write_rows(run / 'passage_partition.jsonl', candidates)
@@ -253,7 +289,8 @@ def prepare(run, author):
 
 
 def make_jobs(run, stage, groups, char_budget=54000, round_id=None):
-    prompt = PROMPTS[stage].read_text(encoding='utf-8')
+    protocol = read(run / 'protocol.json') if (run / 'protocol.json').exists() else {}
+    prompt = review_prompt(protocol, stage)
     batches, batch, size = [], [], 0
     for group in groups:
         group['input_hash'] = digest({'stage': stage, 'prompt': sha(prompt), 'input': group})
@@ -274,9 +311,7 @@ def make_jobs(run, stage, groups, char_budget=54000, round_id=None):
         value = {
             'job_id': jobid, 'stage': stage, 'round': round_id, 'prompt': prompt, 'prompt_sha256': sha(prompt), 'groups': batch,
             'output_path': str(run / 'results' / stage / f'{jobid}.json'),
-            'execution_rules': ['Read only this assignment. No web, no source modifications.',
-                'Use the existing Python interpreter with -B; no installations or downloads.',
-                'Write complete UTF-8 JSON to output_path. Reply only job_id.']}
+            'execution_rules': protocol.get('execution_rules', EXECUTION_RULES['en'])}
         if path.exists():
             assert read(path) == value, 'Existing job differs; do not invalidate completed reviews.'
         else:
@@ -303,7 +338,12 @@ def stage_results(run, stage, require_all=True):
     sentence_options = {r['candidate_id']: r for r in rows(run / 'sentence_candidates.jsonl')} if stage == 'sentence' and (run / 'sentence_candidates.jsonl').exists() else {}
     for path in sorted((run / 'jobs' / stage).glob('*.json')):
         job = read(path)
-        assert job['prompt_sha256'] == verify_protocol(run)['prompts'][stage]
+        protocol = verify_protocol(run)
+        if 'genre' in protocol:
+            expected = review_prompt(protocol, stage)
+            assert job['prompt'] == expected and job['prompt_sha256'] == sha(expected)
+        else:
+            assert job['prompt_sha256'] == protocol['prompts'][stage]
         answer_path = Path(job['output_path'])
         if not answer_path.exists():
             if require_all:
@@ -322,13 +362,13 @@ def stage_results(run, stage, require_all=True):
             assert isinstance(r['reason'], str) and r['reason'].strip()
             if stage == 'boundary':
                 assert set(r) == {'candidate_id', 'input_hash', 'decision', 'reason'}
-                assert r['decision'] in ('keep', 'drop', 'need_more')
+                assert r['decision'] in ('keep', 'drop')
             elif stage == 'paragraph':
                 assert set(r) == {'candidate_id', 'input_hash', 'decision', 'reason'}
                 assert r['decision'] in ('keep', 'drop')
                 option = paragraph_options[r['candidate_id']]
                 parent = paragraph_parents[g['passage_id']]
-                assert parent['boundary_review']['decision'] != 'keep'
+                assert parent.get('pool_reason') == 'duplicate' or parent['boundary_review']['decision'] != 'keep'
                 assert option['passage_id'] == g['passage_id'] and option['text'] == g['text']
                 assert option['token_count'] == g['token_count'] == count(g['text'])
                 assert 100 <= g['token_count'] <= 300
@@ -361,23 +401,53 @@ def uniform(values, limit):
     return [values[((2 * i + 1) * len(values)) // (2 * limit)] for i in range(limit)]
 
 
+def chapter_contexts(run, passages):
+    """Use a chapter as background only if it produced no passage candidates."""
+    covered = {p['chapter_id'] for p in passages}
+    for chapter in rows(run / 'chapters.jsonl'):
+        if chapter['chapter_id'] not in covered:
+            parent = source_row(chapter, 0, len(chapter['text']), 'chapter_context')
+            yield {**parent, 'candidate_id': 'CTX:' + chapter['chapter_id']}
+
+
+def paragraph_conflict(left, left_context, right, right_context):
+    return (left['passage_id'] == right['passage_id'] or conflicts(left, right)
+            or normalized(left['text']) in normalized(right_context)
+            or normalized(right['text']) in normalized(left_context))
+
+
 def select_passages(run):
     reviews = stage_results(run, 'boundary')
     ps = rows(run / 'passage_partition.jsonl')
     assert set(reviews) == {p['candidate_id'] for p in ps}
     approved = [p for p in ps if reviews[p['candidate_id']]['decision'] == 'keep']
-    # Never silently discard a passing passage to satisfy a quota or deduplication.
-    for i, p in enumerate(approved):
-        assert not any(conflicts(p, q) for q in approved[i + 1:]), 'Passing passages conflict; resolve source duplicates before export.'
-    chosen = approved
+    chosen = []
+    for candidate in approved:
+        if not any(conflicts(candidate, previous) for previous in chosen):
+            chosen.append(candidate)
+    duplicates = len(approved) - len(chosen)
+    unique_ids = {p['candidate_id'] for p in chosen}
+    plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
+    if plan:
+        chosen = chosen[:plan['targets']['passages']]
     selected = [{**p, 'sample_id': p['candidate_id'], 'boundary_review': reviews[p['candidate_id']],
                  'coherence_reviewed': False, 'self_containment_reviewed': False} for p in chosen]
     ids = {p['candidate_id'] for p in chosen}
     write_rows(run / 'passages.jsonl', selected)
-    write_rows(run / 'remaining_passages.jsonl', [{**p, 'boundary_review': reviews[p['candidate_id']]} for p in ps if p['candidate_id'] not in ids])
+    remaining = []
+    for candidate in ps:
+        cid = candidate['candidate_id']
+        if cid not in ids:
+            reason = 'over_quota' if cid in unique_ids else ('duplicate' if reviews[cid]['decision'] == 'keep' else 'boundary_rejected')
+            remaining.append({**candidate, 'boundary_review': reviews[cid], 'pool_reason': reason})
+    # Short or structurally unsplittable chapters still supply paragraph context.
+    if (run / 'chapters.jsonl').exists():
+        remaining.extend({**row, 'boundary_review': {'decision': 'unreviewed'}, 'pool_reason': 'no_passage'}
+                         for row in chapter_contexts(run, ps))
+    write_rows(run / 'remaining_passages.jsonl', remaining)
     write(run / 'passage_selection.json', {'N': len(ps), 'K': len(approved),
-          'selection_policy': 'all_keep_no_cap', 'selected': len(chosen), 'remaining': len(ps) - len(chosen),
-          'decisions': dict(Counter(r['decision'] for r in reviews.values()))})
+          'selection_policy': 'keep_unique_in_source_order', 'selected': len(chosen), 'remaining': len(remaining),
+          'duplicates': duplicates, 'over_quota': len(approved)-duplicates-len(chosen), 'decisions': dict(Counter(r['decision'] for r in reviews.values()))})
     print(read(run / 'passage_selection.json'))
 
 
@@ -392,7 +462,7 @@ def natural_blocks(run):
             r = source_row(c, a, b, 'natural_paragraph')
             r['block_id'] = f'NB{len(result) + 1:05d}'
             r['sentences'] = []
-            for x, y in sentence_ranges(r['text'], r['scholar_id'] in ('scholar_031', 'scholar_032')):
+            for x, y in sentence_ranges(r['text']):
                 sentence_index += 1
                 r['sentences'].append({'candidate_id': f'CS{sentence_index:06d}', 'start': a + x, 'end': a + y})
             result.append(r)
@@ -415,12 +485,39 @@ def annotated_segments(chapter_text, block, a, b):
     return pieces
 
 
-def prepare_paragraph_options(run):
+def nonconflicting(records, occupied=()):
+    chosen = []
+    for row in records:
+        if any(conflicts(row, earlier) for earlier in occupied):
+            continue
+        if not any(conflicts(row, earlier) for earlier in chosen):
+            chosen.append(row)
+    return chosen
+
+
+def nominate_paragraphs(options, parents, accepted=(), occupied=()):
+    """Choose one non-leaking option per parent for export or the next review round."""
+    reserved = list(accepted)
+    used_parents = {row['passage_id'] for row in reserved}
+    nominees = []
+    for option in sorted(options, key=incremental.paragraph_order):
+        pid = option['passage_id']
+        if pid in used_parents or any(conflicts(option, row) for row in occupied):
+            continue
+        if any(paragraph_conflict(option, parents[pid]['text'], row, parents[row['passage_id']]['text'])
+               for row in reserved):
+            continue
+        nominees.append(option)
+        reserved.append(option)
+        used_parents.add(pid)
+    return nominees
+
+
+def prepare_paragraph_options(run, parents=None):
     chapters = {c['chapter_id']: c for c in rows(run / 'chapters.jsonl')}
     blocks = natural_blocks(run)
     options = []
-    for p in rows(run / 'remaining_passages.jsonl'):
-        assert p['boundary_review']['decision'] != 'keep', 'Paragraph parents must not have passed baseline one.'
+    for p in (rows(run / 'remaining_passages.jsonl') if parents is None else parents):
         c = chapters[p['chapter_id']]
         for block in blocks:
             if block['chapter_id'] != p['chapter_id']:
@@ -431,7 +528,13 @@ def prepare_paragraph_options(run):
             complete = a == block['clean_start'] and b == block['clean_end']
             block_tokens = count(c['text'][a:b])
             def option(x, y, kind, first=None, last=None):
+                left = c['text'][p['clean_start']:x]
+                right = c['text'][y:p['clean_end']]
+                if not all(any(ch.isalnum() for ch in side) for side in (left, right)):
+                    return
                 r = source_row(c, x, y, kind)
+                if len(r['text'].splitlines()) != 1:
+                    return
                 r.update(option_id=f'PQ{len(options) + 1:06d}', passage_id=p['candidate_id'],
                          block_id=block['block_id'], complete_natural_paragraph=kind == 'whole_natural_paragraph')
                 assert 100 <= r['token_count'] <= 300
@@ -449,8 +552,39 @@ def prepare_paragraph_options(run):
                     if complete and first['start'] == a and last['end'] == b and 100 <= block_tokens <= 300:
                         continue
                     option(first['start'], last['end'], 'continuous_sentences_within_paragraph', first['candidate_id'], last['candidate_id'])
+    occupied = rows(run / 'passages.jsonl') if parents is None else []
+    options = nonconflicting(sorted(options, key=incremental.paragraph_order), occupied)
+    options.sort(key=lambda row: row['option_id'])
+    if parents is not None:
+        return options
     write_rows(run / 'paragraph_options.jsonl', options)
 
+
+
+def export_pools(run):
+    passages = rows(run / 'passage_partition.jsonl')
+    available = passages + list(chapter_contexts(run, passages))
+    parents = {p['candidate_id']: p for p in available}
+    options = prepare_paragraph_options(run, available)
+    selected = nominate_paragraphs(options, parents)
+    for option in selected:
+        parent = parents[option['passage_id']]
+        option.update(context=parent['text'], context_source_spans=parent['source_spans'])
+    selected.sort(key=lambda row: row['option_id'])
+    pools = {'passages': passages, 'paragraphs': selected,
+             'sentences': prepare_sentence_candidates(run, independent=True)}
+    plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
+    for name, records in pools.items():
+        retained = records if name == 'paragraphs' else nonconflicting(records)
+        if plan:
+            limit = plan['targets'][name]
+            retained = choose_sentences(retained,limit) if name == 'sentences' else retained[:limit]
+        pools[name] = retained
+        write_rows(run / 'pools' / (name + '.jsonl'),
+                   [{**row, 'semantic_review': 'unreviewed'} for row in retained])
+    if plan:
+        sampling.finish(sys.modules[__name__],run,'pools',pools,load_units())
+    print({name: str(run / 'pools' / (name + '.jsonl')) for name in pools})
 
 
 def review_reference(review):
@@ -461,11 +595,16 @@ def select_paragraphs(run):
     return incremental.select_paragraphs(sys.modules[__name__], run)
 
 
-def prepare_sentence_candidates(run):
+def prepare_sentence_candidates(run, independent=False):
     chapters = {c['chapter_id']: c for c in rows(run / 'chapters.jsonl')}
-    occupied = rows(run / 'passages.jsonl') + rows(run / 'paragraphs.jsonl')
+    occupied = [] if independent else rows(run / 'passages.jsonl') + rows(run / 'paragraphs.jsonl')
     candidates = []
+    contexts = set()
     for block in natural_blocks(run):
+        key = normalized(block['text'])
+        if key in contexts:
+            continue
+        options = []
         c = chapters[block['chapter_id']]
         for s in block['sentences'][1:-1]:
             if reject_sentence(c['text'][s['start']:s['end']]):
@@ -475,7 +614,14 @@ def prepare_sentence_candidates(run):
                 continue
             r.update(candidate_id=s['candidate_id'], paragraph_id=block['block_id'],
                      paragraph=block['text'], paragraph_source_spans=block['source_spans'])
-            candidates.append(r)
+            options.append(r)
+        if options:
+            # Prefer the target length, then the earliest sentence for ties.
+            best = min(options, key=lambda r: (not 30 <= r['token_count'] <= 50, abs(r['token_count'] - 40), r['start']))
+            candidates.append(best)
+            contexts.add(key)
+    if independent:
+        return candidates
     write_rows(run / 'sentence_candidates.jsonl', candidates)
 
 
@@ -532,14 +678,17 @@ def finalize(run):
         assert not any(conflicts(r, q) for q in allrows[i + 1:]), 'Final target conflict'
     assert all(MIN_TOKENS <= count(p['text']) == p['token_count'] <= MAX_TOKENS for p in ps)
     assert all(100 <= count(p['text']) == p['token_count'] <= 300 for p in fs)
+    assert len({normalized(r['paragraph']) for r in chosen}) == len(chosen), 'Repeated sentence context'
+    assert all(len(r['text'].splitlines()) == 1 for r in fs)
     counts = {'passages': len(ps), 'paragraphs': len(fs), 'sentences': len(chosen)}
     passage_stats = read(run / 'passage_selection.json')
     paragraph_stats = read(run / 'paragraph_selection.json')
-    assert counts['passages'] == passage_stats['K'], 'All passing passages must be kept.'
+    assert counts['passages'] == passage_stats['K'] - passage_stats.get('duplicates', 0) - passage_stats.get('over_quota', 0)
     parents = {p['candidate_id']: p for p in rows(run / 'remaining_passages.jsonl')}
     assert len({p['passage_id'] for p in fs}) == len(fs), 'More than one paragraph per parent.'
-    for f in fs:
-        assert parents[f['passage_id']]['boundary_review']['decision'] != 'keep'
+    for i, f in enumerate(fs):
+        assert not any(paragraph_conflict(f, f['context'], q, q['context']) for q in fs[i + 1:]), 'Paragraph context exposes another target'
+        assert f['passage_id'] in parents
         assert f['context'] == parents[f['passage_id']]['text']
     assert counts['sentences'] <= verify_protocol(run)['sentence_target']
     for stage in PROMPTS:
@@ -553,19 +702,20 @@ def finalize(run):
         'pipeline_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         'source_units_represented': len({c['unit_id'] for c in rows(run / 'chapters.jsonl')}),
         'environment': 'Existing Python -B, offline E5; no dependency modifications.'})
-    names = ['# APT三层级联 v3.1', '', '| 类型 | 最终数量 |', '|---|---:|']
+    sampling.finish(sys.modules[__name__],run,'reviewed',{'passages':ps,'paragraphs':fs,'sentences':chosen},registry)
+    names = ['# APT 三层语料', '', '| 类型 | 最终数量 |', '|---|---:|']
     names += [f'| {kind} | {n} |' for kind, n in counts.items()]
-    names += ['', f"切分共{passage_stats['N']}条passage，基准一通过{passage_stats['K']}条，全部保留，无一半上限。",
+    names += ['', f"切分共{passage_stats['N']}条passage，篇幅基准通过{passage_stats['K']}条，按目标去重后保留{len(ps)}条。",
         f"paragraph中{paragraph_stats['whole_natural_paragraphs']}条为完整自然段，{len(fs) - paragraph_stats['whole_natural_paragraphs']}条为段内连续句子截取；{paragraph_stats['preferred_100_200']}条处于优先的100–200 tokens范围。",
         'paragraph逐项审核，完整自然段优先，找到第一条合格且不冲突的选项即停止；每个父篇幅最多一条；100–300 E5 tokens，偏好100–200，完整自然段优先；context为所在完整passage。',
-        'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父篇幅作为背景保留，不在最终passages.jsonl目标表中。',
+        'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父级文本作为背景保留，不在最终passages.jsonl目标表中。',
         '篇幅的段间空行压成单个原文换行，保留来源坐标。',
         '句子经过段中位置、正则初筛和实质语义审核。paragraph为包含目标句的完整自然段。',
         f"句子分批审核，优先30–50 E5 tokens，目标{sentence_stats['target']}条，缺口{sentence_stats['shortfall']}条。",
         '三类目标之间不重叠，不含规范化相同或包含文本，背景允许复用。',
         'source_spans为原unit.text的0基、左闭右开字符区间，顺序拼接可精确恢复原文。context_source_spans和paragraph_source_spans分别恢复两种背景。',
-        '基准二、三未审核，不把基准一通过视为全文自足或连贯；paragraph有一轮选择审核，无独立二审。',
-        '未生成Task。包内包含未通过passage、原文unit、split_status与分阶段审核汇总；完整候选、固定任务输入和原始agent响应另保留在本地运行目录。']
+        '篇幅基准仅审核起止边界。段落和句子分别经过语义审核。',
+        '包内包含未通过passage、原文unit、split_status与分阶段审核汇总；完整候选、固定任务输入和原始agent响应另保留在本地运行目录。']
     (run / 'README.md').write_text('\n'.join(names) + '\n', encoding='utf-8')
     author = verify_protocol(run)['author']
     source_units = [{'document_id': d['document_id'], 'scholar_id': d['scholar_id'],
@@ -577,6 +727,8 @@ def finalize(run):
     files = ['passages.jsonl', 'remaining_passages.jsonl', 'paragraphs.jsonl', 'sentences.jsonl',
              'README.md', 'protocol.json', 'verification.json', 'source_units.jsonl', 'split_status.jsonl',
              'passage_selection.json', 'paragraph_selection.json', 'sentence_selection.json']
+    if (run/'sampling_report.json').exists():
+        files += ['sampling_report.json','training_reserve.jsonl']
     with ZipFile(archive, 'x', ZIP_DEFLATED) as z:
         for name in files:
             z.write(run / name, name)
@@ -598,18 +750,33 @@ def status(run):
 
 def main():
     global TOKENIZER, SENTENCE_TARGET
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('import-bundle', 'prepare', 'boundary-jobs', 'select-passages',
-        'paragraph-jobs', 'select-paragraphs', 'sentence-jobs', 'finalize', 'status', 'pending', 'next'))
+    if sys.argv[1:2] == ['tasks']:
+        import task_stage
+        return task_stage.main(sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__, epilog='To generate writing tasks from selected passages, see: pipeline.py tasks --help')
+    parser.add_argument('stage', choices=('validate-input', 'import-bundle', 'prepare', 'boundary-jobs', 'select-passages',
+        'paragraph-jobs', 'select-paragraphs', 'sentence-jobs', 'finalize', 'status', 'pending', 'next', 'pools'))
     parser.add_argument('--author', help='One author per run; required for a new run')
     parser.add_argument('--run', type=Path, default=ROOT / 'runs/default')
     parser.add_argument('--source', type=Path, help='Input source_units JSONL; bundle directory for import-bundle')
     parser.add_argument('--out', type=Path, help='New JSONL destination for import-bundle')
     parser.add_argument('--model-path', type=Path, help='Existing local multilingual-e5-small directory')
-    parser.add_argument('--sentence-target', type=int, help='Default 200 per author; fixed at prepare')
+    parser.add_argument('--sentence-target', type=int, help='Optional upper bound on the proportional sentence quota; fixed at prepare')
+    parser.add_argument('--genre', choices=('academic', 'fiction'), help='Review prompt profile (default academic)')
+    parser.add_argument('--prompt-language', choices=LANGUAGES,
+                        help='Review instruction language (default zh, fixed at prepare)')
     args = parser.parse_args()
-    if not __debug__ or not sys.dont_write_bytecode:
-        parser.error('Run the existing Python with -B and without -O; checks must remain enabled.')
+    if args.stage == 'validate-input':
+        if not args.source:
+            parser.error('validate-input requires --source FILE.jsonl')
+        try:
+            counts = input_data.validate_input(args.source, args.author)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        print(json.dumps(counts, ensure_ascii=False, indent=2))
+        return
+    if not __debug__:
+        parser.error('Disable -O; validation checks must remain enabled.')
     os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
     if args.stage == 'import-bundle':
         if not args.source or not args.out:
@@ -626,9 +793,14 @@ def main():
             parser.error('Author differs from the existing run')
         if args.sentence_target is not None and args.sentence_target != SENTENCE_TARGET:
             parser.error('Sentence target changed; use a new run')
+        if args.genre and args.genre != existing.get('genre', 'academic'):
+            parser.error('Genre differs from the existing run')
+        if args.prompt_language and args.prompt_language != existing.get('prompt_language', 'zh'):
+            parser.error('Prompt language differs from the existing run')
+        args.genre = existing.get('genre', 'academic')
         args.author = existing['author']
         verify_protocol(run)
-        if (run / 'cascade_dataset.zip').exists() and args.stage not in ('status', 'pending', 'next'):
+        if (run / 'cascade_dataset.zip').exists() and args.stage not in ('status', 'pending', 'next', 'pools'):
             parser.error('Run already finalized; keep its archive and use a new run for changes.')
     else:
         if args.stage != 'prepare' or not args.author or not args.source:
@@ -636,17 +808,19 @@ def main():
         if run.exists():
             parser.error('New run directory already exists without a protocol; choose a new path')
         input_data.SOURCE_FILE = args.source.resolve()
-        if args.model_path:
-            TOKENIZER = args.model_path.resolve() / 'tokenizer.json'
+        model_path = args.model_path or os.environ.get('APT_E5_MODEL_PATH')
+        if not model_path:
+            parser.error('Set --model-path or APT_E5_MODEL_PATH to a local E5 directory')
+        TOKENIZER = Path(model_path).resolve() / 'tokenizer.json'
         SENTENCE_TARGET = 200 if args.sentence_target is None else args.sentence_target
     if SENTENCE_TARGET < 1:
         parser.error('--sentence-target must be positive')
     if not TOKENIZER.is_file():
         parser.error('Local E5 tokenizer missing; supply --model-path. No download will be attempted.')
     if args.stage == 'prepare':
-        prepare(run, args.author)
+        prepare(run, args.author, args.genre or 'academic', args.prompt_language, sentence_cap=args.sentence_target)
     else:
-        stages = {'boundary-jobs': boundary_jobs, 'select-passages': select_passages,
+        stages = {'pools': export_pools, 'boundary-jobs': boundary_jobs, 'select-passages': select_passages,
                   'paragraph-jobs': paragraph_jobs, 'select-paragraphs': select_paragraphs,
                   'sentence-jobs': sentence_jobs, 'finalize': finalize,
                   'status': status, 'pending': pending, 'next': next_step}

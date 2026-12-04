@@ -1,0 +1,1 @@
+Academic text. For passages, attend to the boundaries of claims and arguments. A self-contained judgment, explanation, or inference may constitute a paragraph. A sentence should add a specific fact, reason, or qualification to its paragraph.

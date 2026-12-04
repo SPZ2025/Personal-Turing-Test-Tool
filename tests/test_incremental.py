@@ -69,7 +69,7 @@ class ParagraphStopTests(IncrementalFixture):
         p.paragraph_jobs(self.run)
         self.assertEqual(self.current_options(), ['PQ0'])
         job = p.read(next((self.run / 'jobs/paragraph').glob('*.json')))
-        self.assertEqual(set(job['groups'][0]) - {'input_hash'}, {'candidate_id', 'passage_id', 'text', 'token_count', 'kind'})
+        self.assertEqual(set(job['groups'][0]) - {'input_hash'}, {'candidate_id', 'passage_id', 'text', 'token_count', 'kind', 'before', 'after'})
         self.answer('paragraph', lambda i: True)
         p.paragraph_jobs(self.run)
         self.assertEqual(self.current_options(), [])
@@ -115,7 +115,7 @@ class ParagraphStopTests(IncrementalFixture):
         with self.assertRaisesRegex(AssertionError, 'More paragraph candidates remain'):
             p.select_paragraphs(self.run)
 
-    def test_duplicate_hit_does_not_close_other_parent(self):
+    def test_leaking_parents_are_not_sent_together(self):
         other = {**self.parent, 'candidate_id': 'CP00002', 'unit_id': 'u2'}
         p.write_rows(self.run / 'remaining_passages.jsonl', [self.parent, other])
         values = p.rows(self.run / 'paragraph_options.jsonl')
@@ -125,9 +125,24 @@ class ParagraphStopTests(IncrementalFixture):
         self.answer('paragraph', lambda i: True)
         state = inc.paragraph_progress(p, self.run)
         self.assertEqual(len(state['chosen']), 1)
-        self.assertEqual(state['duplicates'], ['PQ0B'])
+        self.assertEqual(state['duplicates'], [])
+        self.assertEqual(state['reviews'].keys(), {'PQ0'})
         p.paragraph_jobs(self.run)
-        self.assertEqual(self.current_options(), ['PQ1B'])
+        self.assertEqual(self.current_options(), [])  # Identical parent context exposes the earlier target.
+
+    def test_context_only_conflict_is_deferred_before_review(self):
+        options = p.rows(self.run / 'paragraph_options.jsonl')[:2]
+        a, b = options
+        other = {**self.parent, 'candidate_id': 'CP2', 'unit_id': 'u2'}
+        b.update(passage_id='CP2', unit_id='u2')
+        p.write_rows(self.run / 'remaining_passages.jsonl', [self.parent, other])
+        p.write_rows(self.run / 'paragraph_options.jsonl', options)
+        self.assertFalse(p.conflicts(a, b))
+        p.paragraph_jobs(self.run)
+        self.assertEqual(self.current_options(), ['PQ0'])
+        self.answer('paragraph', lambda _: False)
+        p.paragraph_jobs(self.run)
+        self.assertEqual(self.current_options(), ['PQ1'])
 
 
 class SentenceBatchTests(IncrementalFixture):
@@ -186,7 +201,7 @@ class SentenceBatchTests(IncrementalFixture):
         self.assertTrue(state['complete'])
         self.assertEqual(len(state['chosen']), 3)
 
-    def test_same_paragraph_can_supply_different_sentences_in_later_round(self):
+    def test_same_paragraph_supplies_at_most_one_candidate(self):
         source = ' '.join(f'Synthetic statement number {i:04d}.' for i in range(7))
         p.write_rows(self.run / 'chapters.jsonl', [target(source)])
         p.write_rows(self.run / 'paragraphs.jsonl', [])
@@ -197,10 +212,10 @@ class SentenceBatchTests(IncrementalFixture):
         self.answer('sentence', lambda i: True)
         state = inc.sentence_progress(p, self.run)
         self.assertTrue(state['complete'])
-        self.assertEqual(state['reviewed'], 5)
-        self.assertEqual(len(state['chosen']), 3)
+        self.assertEqual(state['reviewed'], 1)
+        self.assertEqual(len(state['chosen']), 1)
         self.assertTrue(all(r['paragraph'] == source for r in state['chosen']))
-        self.assertEqual(len(set(self.dispatched_ids())), 5)
+        self.assertEqual(len(set(self.dispatched_ids())), 1)
 
     def test_duplicate_approvals_do_not_count_towards_200(self):
         texts = ['Repeated synthetic claim.'] * 400 + [f'Distinct synthetic claim number {i:04d}.' for i in range(100)]
@@ -210,13 +225,7 @@ class SentenceBatchTests(IncrementalFixture):
         p.sentence_jobs(self.run)
         self.answer('sentence', lambda i: True)
         state = inc.sentence_progress(p, self.run)
-        self.assertEqual(state['reviewed'], 300)
-        self.assertLess(len(state['chosen']), 200)
-        self.assertFalse(state['complete'])
-        self.assertGreater(len(state['duplicates']), 0)
-        p.sentence_jobs(self.run)
-        self.answer('sentence', lambda i: True)
-        state = inc.sentence_progress(p, self.run)
+        self.assertEqual(state['reviewed'], 101)
         self.assertTrue(state['complete'])
         self.assertEqual(len(state['chosen']), 101)
 

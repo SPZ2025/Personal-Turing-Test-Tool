@@ -37,11 +37,11 @@ class SelectionPolicyTests(TestCase):
             self.assertEqual(len(p.rows(run / 'passages.jsonl')), 3)
             self.assertEqual(p.rows(run / 'remaining_passages.jsonl')[0]['candidate_id'], 'CP3')
 
-    def test_need_more_is_not_a_passing_passage(self):
+    def test_drop_is_not_a_passing_passage(self):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
             p.write_rows(run / 'passage_partition.jsonl', [target('Needs context')])
-            with patch.object(p, 'stage_results', return_value={'CP00001': {'decision': 'need_more'}}):
+            with patch.object(p, 'stage_results', return_value={'CP00001': {'decision': 'drop'}}):
                 p.select_passages(run)
             self.assertEqual(p.rows(run / 'passages.jsonl'), [])
             self.assertEqual(len(p.rows(run / 'remaining_passages.jsonl')), 1)
@@ -52,8 +52,9 @@ class SelectionPolicyTests(TestCase):
             values = [target('Same text', candidate=f'CP{i}', unit=f'u{i}') for i in range(2)]
             p.write_rows(run / 'passage_partition.jsonl', values)
             with patch.object(p, 'stage_results', return_value={f'CP{i}': {'decision': 'keep'} for i in range(2)}):
-                with self.assertRaisesRegex(AssertionError, 'Passing passages conflict'):
-                    p.select_passages(run)
+                p.select_passages(run)
+            self.assertEqual(p.read(run / 'passage_selection.json')['duplicates'], 1)
+            self.assertEqual(p.rows(run / 'remaining_passages.jsonl')[0]['pool_reason'], 'duplicate')
 
     def test_uniform_200_and_shortfall(self):
         values = [target(str(i), start=i, candidate=f'CS{i:06}') for i in range(400)]
@@ -154,13 +155,14 @@ class SourceAndRemainderTests(TestCase):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
             pieces = [f'Synthetic fixture statement number {i:03d}.' for i in range(250)]
-            source = ' '.join(pieces)
+            backgrounds = ['Opening. ' + t + ' Closing.' for t in pieces]
+            source = '\n\n'.join(backgrounds)
             candidates, cursor = [], 0
             for i, text in enumerate(pieces):
-                r = target(text, cursor, candidate=f'CS{i:06}')
-                r.update(paragraph_id='NB1', paragraph=source, paragraph_source_spans=[[0, len(source)]])
+                r = target(text, cursor + len('Opening. '), candidate=f'CS{i:06}')
+                r.update(paragraph_id=f'NB{i}', paragraph=backgrounds[i], paragraph_source_spans=[[cursor, cursor + len(backgrounds[i])]])
                 candidates.append(r)
-                cursor += len(text) + 1
+                cursor += len(backgrounds[i]) + 2
             p.write_rows(run / 'sentence_candidates.jsonl', candidates)
             for name in ('passages', 'paragraphs', 'remaining_passages', 'split_status'):
                 p.write_rows(run / f'{name}.jsonl', [])
@@ -219,8 +221,7 @@ class SourceAndRemainderTests(TestCase):
             with patch.object(p, 'count', side_effect=len):
                 p.prepare_sentence_candidates(run)
             self.assertEqual([r['text'] for r in p.rows(run / 'sentence_candidates.jsonl')], [
-                '例如，需求增加会抬高价格。', '但是，供给增加也会影响价格。',
-                '然而，税费体现在最终价格中。', '举例来说，高税率会影响交易。'])
+                '但是，供给增加也会影响价格。'])
 
     def test_compact_passage_remaps_source_and_preserves_paragraph_lookup(self):
         original = 'First paragraph.\r\n\r\n　\r\nREMOVEDSecond paragraph.'
@@ -248,6 +249,18 @@ class SourceAndRemainderTests(TestCase):
         source = '作者说“规则有效。”随后说明理由。'
         ss = p.sentence_ranges(source, True)
         self.assertEqual([source[a:b] for a, b in ss], ['作者说“规则有效。”', '随后说明理由。'])
+
+    def test_single_and_blank_lines_share_paragraphs_and_preserve_original_crlf(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.jsonl'
+            row = dict(scholar_id='a', document_id='d', document_title='Book', unit_id='ch1', unit_title='Chapter')
+            with patch.object(input_data, 'SOURCE_FILE', path):
+                for separator in ('\r\n', '\r\n\r\n', '\u2029'):
+                    original = 'First.' + separator + 'Second.'
+                    p.write_rows(path, [dict(row, text=original)])
+                    self.assertEqual(input_data.load_units()['ch1'][1]['text'], original)
+                    self.assertEqual(p.rows(path)[0]['text'], original)
+                    self.assertEqual([original[a:b] for a,b in p.paragraphs(original)], ['First.', 'Second.'])
 
     def test_input_duplicate_units_rejected(self):
         with TemporaryDirectory() as tmp:

@@ -1,6 +1,6 @@
 # v3.0（2026-11-22）
 
-历史版本记录。v3.1 的实际运行规则见 [README.md](README.md)。
+历史版本记录。当前的配额、训练留量及实际运行规则见 [README.md](README.md)。
 
 ## Passage
 

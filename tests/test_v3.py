@@ -21,6 +21,16 @@ class Backend:
 
 
 class PassageTests(TestCase):
+    def test_long_chapter_splits_at_single_or_blank_paragraph_breaks(self):
+        for separator in ('\n', '\r\n', '\r\n\t\r\n', '\u2028'):
+            with self.subTest(separator=repr(separator)):
+                first = ' '.join(['earlier'] * 750)
+                second = ' '.join(['later'] * 750)
+                text = first + separator + second
+                result = LargeTextSegmenter(backend=Backend()).segment(text)
+                self.assertEqual([f.text for f in result.fragments], [first + separator, second])
+                self.assertEqual([(f.start,f.end) for f in result.fragments], [(0,len(first+separator)),(len(first+separator),len(text))])
+
     def test_target_length_objective(self):
         solution = partition(np.ones((4, 3)), lambda end, starts: (end - starts) * 400)
         self.assertEqual(solution.cuts, (2,))

@@ -10,7 +10,7 @@ import re
 import numpy as np
 
 from .algorithm import MIN_TOKENS, MAX_TOKENS, InfeasibleSegmentationError, partition, boundary_evidence
-from source_utils import PREFERRED_MAX
+from source_utils import PARAGRAPH_BREAK, PREFERRED_MAX
 from sentence_utils import sentence_spans, global_sentences, quote_ranges
 from segmentation_split_toll.backend import E5Backend
 
@@ -50,13 +50,15 @@ class SegmentationResult:
 
 
 def paragraph_offsets(text):
-    """Split blank-line paragraphs only. Every original character belongs to an atom."""
+    """Use the same natural paragraph breaks as paragraph and sentence selection."""
     offsets = [0]
-    # CRLF must remain one line ending even if the regex engine backtracks.
-    newline = r'(?:\r\n|\r(?!\n)|(?<!\r)\n)'
-    for match in re.finditer(newline + r'[ \t]*(?:' + newline + r'[ \t]*)+', text):
+    body_end = len(text.rstrip())
+    for match in PARAGRAPH_BREAK.finditer(text):
         end = match.end()
-        if end < len(text) and text[offsets[-1]:end].strip() and text[end:].strip():
+        # Keep the previous splitter's ownership of ASCII indentation.
+        while end < body_end and text[end] in ' \t':
+            end += 1
+        if end < body_end and text[offsets[-1]:match.start()].strip():
             offsets.append(end)
     return offsets + [len(text)]
 

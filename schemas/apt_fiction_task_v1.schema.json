@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "APT fiction scene task v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scene_premise",
+    "dramatic_pressure",
+    "narrative_progression",
+    "perspective",
+    "writing_constraints"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "apt_fiction_task_v1"
+    },
+    "scene_premise": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "dramatic_pressure": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "narrative_progression": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "perspective": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "writing_constraints": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

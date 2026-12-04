@@ -4,3 +4,4 @@ torch
 tokenizers
 transformers
 sentence-transformers
+markdown-it-py
