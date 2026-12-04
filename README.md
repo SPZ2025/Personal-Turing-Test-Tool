@@ -1,4 +1,4 @@
-# APT-Bench 语料工作台
+# Personal Turing Test 语料工作台
 
 [English](README.en.md) · [准备自己的原文](#换成自己的书) · [项目缘起](#我们怎样从一本书里选出实验材料) · [使用手册](WORKBENCH.md) · [选取方法](METHODS.md)
 
