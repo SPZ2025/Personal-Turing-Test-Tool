@@ -1,24 +1,23 @@
 # Personal Turing Test Corpus Workbench
 
-[中文](README.md) · [First-time setup](#first-time-setup) · [Try the sample](#try-the-sample) · [Bring your own book](#bring-your-own-book) · [Reviewed extraction](#reviewed-extraction) · [Project story](#how-we-select-examples-from-a-book) · [User guide](WORKBENCH.en.md)
+Build a writing or text-completion experiment from **passages, paragraphs and sentences** in a book. Import a chapter of scholarly writing or fiction, read each selection in context and export it with the original chapter. The workbench runs on your computer and opens in your browser.
 
-The workbench helps you select **passages, paragraphs and sentences** from scholarly writing or fiction. Download the project from GitHub and run it on your computer. In your browser, you can import chapters, read each result in its original context and export the examples you want to keep.
+[**Quick start**](#quick-start) · [Download ZIP](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Reviewed extraction](#reviewed-extraction) · [Documentation](#documentation) · [中文](README.md)
 
-## What does a result look like?
+![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
 
-One chapter in the bundled example follows a librarian trying to protect old newspapers. Here is the sentence that quick extraction picked, in bold, with a sentence from the source on either side.
+*In the bundled example, a librarian tests whether wooden rests protect old newspapers. Cover the selected sentence and read the lines on either side. What do they tell you about how the comparison was set up?* [Read the original chapter](examples/upload/The%20newspaper%20rests.txt)
 
-> A left-handed reader could turn the rest around to make room for a notebook. **On alternate weeks one group of newspapers went on the rests and the other stayed on a table.** The librarian recorded fresh breaks in the sewing each Friday.
+## Quick start
 
-To try this as a sentence completion exercise, cover the bold sentence and see what the two neighbors tell you about the experiment. In the workbench, **Locate in full chapter** lets you read further before deciding whether to keep the example. [Read the chapter, “The newspaper rests”](examples/upload/The%20newspaper%20rests.txt)
+### First-time setup
 
-## First-time setup
+Choose **Code → Download ZIP** on GitHub, extract the archive and open the folder containing `requirements.txt` and `Start-Workbench.cmd`. You need Python 3.10 or later. Open the instructions for your operating system below. Both install the project dependencies and download the E5 model used to count tokens and compare nearby paragraphs. [Get Python](https://www.python.org/downloads/)
 
-On the GitHub repository page, choose **Code → Download ZIP**. Extract the entire archive and open the folder that contains `requirements.txt` and `Start-Workbench.cmd`. Install Python 3.10 or later if you need it. The first setup downloads the required software and a copy of the multilingual E5 model. The workbench uses E5 locally to count tokens and compare nearby paragraphs when splitting a long chapter. [Get Python](https://www.python.org/downloads/)
+<details>
+<summary><strong>Windows</strong> · Install with PowerShell and open the workbench</summary>
 
-### Windows
-
-In File Explorer, open the extracted folder, type `powershell` in the address bar and press Enter. Run the following commands one at a time. They create a Python environment inside the project, install its dependencies and download the model.
+In File Explorer, type `powershell` in the extracted folder’s address bar and press Enter. Run these three commands one at a time.
 
 ```powershell
 py -3 -m venv .venv
@@ -26,16 +25,17 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('intfloat/multilingual-e5-small', local_dir='models/multilingual-e5-small', allow_patterns=['*.json', '*.model', 'model.safetensors'])"
 ```
 
-Double-click **Start-Workbench.cmd**. Two dialogs ask you to locate the Python environment and model you just prepared.
+Double-click **Start-Workbench.cmd** and make two selections when prompted.
 
-| When the launcher asks for… | Choose… |
-|---|---|
-| Python environment | The **file** `.venv\Scripts\python.exe`. |
-| Local E5 model folder | The **folder** `models\multilingual-e5-small`. Open it to check that `config.json`, `tokenizer.json` and `model.safetensors` are inside. This is the folder created by the third command. |
+1. **Python environment** — Select the file `.venv\Scripts\python.exe` inside the extracted project.
+2. **Local model folder** — Select the folder `models\multilingual-e5-small` created by the third command. Inside it you should see `config.json`, `tokenizer.json` and `model.safetensors` among the downloaded files.
 
-The launcher opens the workbench in your browser. If the page does not open, copy the full address printed in the launcher window into your browser. Keep the window open while you work. The launcher remembers the two choices, so on subsequent visits you can simply double-click it again.
+The launcher chooses an available local port and opens the workbench in your browser. If the browser does not open, copy the full address printed in the launcher window. Keep the window open while you work. On your next visit, double-click the launcher again. It remembers the Python environment and model folder.
 
-### macOS and Linux
+</details>
+
+<details>
+<summary><strong>macOS or Linux</strong> · Install and start from a terminal</summary>
 
 Open a terminal in the extracted folder and run the following commands.
 
@@ -46,14 +46,15 @@ python3 -m venv .venv
 .venv/bin/python -B workbench.py --model-path models/multilingual-e5-small
 ```
 
-Open the address printed in the terminal and keep the terminal open while you work. On later visits, run only the last command from the same folder.
+Open the address printed in the terminal and keep the terminal open while you work. The final command tells the workbench where to find E5. On later visits, run just that last command from the same folder.
 
-## Try the sample
+</details>
 
-1. In **My library**, choose **Try a sample**. With the interface set to English, this loads the reading-room example and takes you straight to the extraction form.
-2. Leave **Quick extraction** selected and click **Extract samples**. This runs locally without an API key. With the bundled three-chapter sample and default settings, expect one passage, one paragraph and one sentence, with two whole chapters available as a training reserve.
-3. When the progress page shows the result counts, click **Read and review** and open the sentence tab. Read the sentence about the newspaper rests in context. Expand **Locate in full chapter** to find it in the source.
-4. Click **Keep** below the item. This saves your choice and enables **Export kept materials**. If you add a note afterward, click **Save note**. Export and unzip the selection.
+### Try the sample
+
+1. **Run it.** In **My library**, choose **Try a sample**. This loads the example for your interface language. Leave **Quick extraction** selected and click **Extract samples**. The sample runs locally without an API key.
+2. **Read one result.** The three-chapter sample yields one passage, one paragraph and one sentence with the default settings. Two whole chapters remain available for training. Click **Read and review**, open the sentence tab and expand **Locate in full chapter** to see where the sentence came from.
+3. **Export it.** Click **Keep** below an item. This saves your decision and enables **Export kept materials**. For a note added later, click **Save note**. Export the selection and unzip it.
 
 | File in the selection ZIP | What to do with it |
 |---|---|
@@ -63,15 +64,20 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 ## Bring your own book
 
-1. **Prepare the chapters.** Save one chapter or standalone article per UTF-8 `.txt` file. Name each file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose and put each new paragraph on a new line. Blank lines between paragraphs are optional. For a Word document or PDF, first export the text and check the paragraph breaks. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Other input formats](WORKBENCH.en.md#files-to-prepare)
-2. **Check the import.** Under **Import texts → Choose files**, select the chapters of one work by one author. Enter the work title and author, check the chapter titles, count and text in the preview, then click **Save and choose extraction method**.
-3. **Choose the run.** Select your author and text type (**Academic and argumentative** or **Fiction and narrative**). Choose **Quick extraction** for three candidate lists that you can review yourself. The lists may draw on the same source text. Choose **Reviewed extraction** when you need distinct targets across all three types or want to build writing tasks from selected passages. Click **Extract samples**.
+Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
 
-For every 500,000 source tokens by an author, the workbench aims for 40 passages, 60 paragraphs and 80 sentences. It concentrates extraction in consecutive chapters where possible. The progress page shows how many items qualified and which whole chapters you can download separately for RAG or LoRA. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
+Under **Import texts → Choose files**, select the chapters of one work by one author. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**. Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
+
+| Mode | What you get |
+|---|---|
+| **Quick extraction** | Three candidate lists to browse and mark yourself. The lists can draw on the same source material. |
+| **Reviewed extraction** | Passages, paragraphs and sentences selected in order, with distinct targets across all three. Accepted passages can also become writing tasks. |
+
+Click **Extract samples**. For every 500,000 source tokens by an author, the workbench aims for 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The progress page shows what qualified and which whole chapters you can download for RAG or LoRA. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
 
 ## Reviewed extraction
 
-After you click **Extract samples**, the workbench uses local E5 to prepare passage candidates. When there is a batch to judge, the progress page shows **Awaiting review**. Click **Review items** to open it. The three stages run in order.
+With **Reviewed extraction** selected, the workbench first uses local E5 to prepare passage candidates. When the progress page shows **Awaiting review**, it has a batch ready for a decision. Click **Review items**.
 
 | Stage | What you see and decide |
 |---|---|
@@ -79,9 +85,17 @@ After you click **Extract samples**, the workbench uses local E5 to prepare pass
 | Paragraph | In material still available after passage selection, read the candidate and its neighbors. Can you understand its subject and main point? Each unused parent passage can contribute at most one paragraph. |
 | Sentence | Read the full source paragraph and the marked candidates from its interior. Keep a sentence that adds a specific claim, explanation, example or action, or choose **None of these candidates qualifies**. Each source paragraph contributes at most one sentence. |
 
-**To review by hand**, record each decision and give a brief reason. Click **Submit this group** when the group is complete. Work through any further groups as they appear. This route uses no API key.
+**Review by hand.** Mark each passage or paragraph **Keep** or **Exclude**, or select the qualifying sentences. Give a brief reason and click **Submit this group**. The workbench advances to the next batch or stage. You can do all three stages by hand without an API key.
 
-**To use a review model**, expand **Review and writing model settings** on the review page. Enter your provider’s full Chat Completions endpoint URL (often ending in `/v1/chat/completions`), model name and access key if required. Click **Save connection**, then **Run this step with the model**. This sends the current review packet, including the text needed for that judgment, to the configured service. The connection is held in memory for this session. Repeat the action for each subsequent batch you want the model to review. You can also import a completed response under **Advanced · External review response**.
+<details>
+<summary><strong>Use a review model</strong> · Connect a service, run a batch or import a response</summary>
+
+1. Expand **Review and writing model settings** on the review page. Enter your provider’s full Chat Completions endpoint URL (often ending in `/v1/chat/completions`), model name and access key if required. Choose **Save connection**. The connection stays in memory for this session.
+2. Choose **Run this step with the model**. This sends the current batch and its context to the service and records the judgments. Repeat for each batch you want the model to review.
+
+If you have a completed response from an external tool, import it under **Advanced · External review response**.
+
+</details>
 
 When the run finishes, choose **Read and review** to inspect and export the results. If passages were accepted, the progress page also offers **Create writing tasks from passages**. Choose how many passages to use and the instruction language, then click **Prepare writing tasks**. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
 
@@ -107,8 +121,11 @@ Some problems only became visible when we read the questions together. The easie
 
 Reviewed extraction checks both source positions and wording to exclude targets that overlap, match or contain one another. Each unused parent passage can contribute one paragraph at most, and each source paragraph can contribute at most one sentence. Before paragraph review, we also check in both directions whether one paragraph question’s full answer appears in the background supplied with another. This lets us keep the context a reader needs to attempt each question on its own terms.
 
-## Go further
+## Documentation
 
-- [Selection methods and flowchart](METHODS.en.md) explains length, boundaries and duplicate checks, with links to the code, review prompts and task schemas.
-- [Command-line examples](METHODS.en.md#command-line-reproduction) show how to reproduce an extraction and resume a review.
-- [REST API](WORKBENCH.en.md#api) documents how to upload, extract, review and export from another application.
+| If you want to… | Read |
+|---|---|
+| Import a collection, review results or download a training reserve | [Workbench user guide](WORKBENCH.en.md) |
+| See how passages are split and targets are checked for overlap | [Selection methods and flowchart](METHODS.en.md) · [How we designed the method](#how-we-select-examples-from-a-book) |
+| Create writing tasks from accepted passages | [Scholarly writing](tools/argument_aware/README.en.md) · [Fiction](fiction_method.en.md) |
+| Reproduce an extraction or call the workbench from another program | [Command-line examples](METHODS.en.md#command-line-reproduction) · [REST API](WORKBENCH.en.md#api) |
