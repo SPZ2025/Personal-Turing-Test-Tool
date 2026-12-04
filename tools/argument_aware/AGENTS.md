@@ -10,5 +10,6 @@ are not. The coordinator calls next, then submit with the real actor and model
 label, and repeats. Construction/revision must not inherit source context; auditing
 must not inherit map, previous grades or generator context.
 
-Use only existing MSAP Python with -B. No dependency installation, API setup or
-model downloads. This project does not automatically upload or publish data.
+Run issued jobs in the Python environment configured for the workbench, using
+`-B`. No dependency installation, API setup or model downloads. This project
+does not automatically upload or publish data.

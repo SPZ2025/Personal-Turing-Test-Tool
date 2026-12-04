@@ -1,15 +1,7 @@
-# 篇幅切分工具
+# 篇幅切分工具的来源
 
-此目录的 `segmentation_split_toll` 是上游 Python API 所需文件的原样副本，供本项目直接导入，不安装到 conda 环境。
+工作台使用 `segmentation_project/` 切分篇幅。它调用随项目提供的 `segmentation_split_toll` 中的 E5 后端，从使用者选择的本地模型目录加载模型。[工作台切分入口](segmentation_project/segmenter.py) · [E5 后端](segmentation_split_toll/backend.py)
 
-- 仓库：https://github.com/SPZ2025/segmentation_split_toll
-- 固定提交：`7318947431d30add87122b95fa79bc7cd149b15d`
-- 版本：1.0.0
-- 文件：`__init__.py`、`algorithm.py`、`backend.py`、`segmenter.py`、`profile.json`
-- 复用 MSAP 现有依赖和固定修订的本地 E5 缓存；运行时使用 `-B`，禁止下载模型。
+`segmentation_split_toll/` 中的五个文件取自上游的同一提交，包括 `__init__.py`、`algorithm.py`、`backend.py`、`segmenter.py` 和 `profile.json`。[上游源码与固定提交](https://github.com/SPZ2025/segmentation_split_toll/tree/7318947431d30add87122b95fa79bc7cd149b15d)
 
-`segmentation_project/` 是项目派生版，复用上游E5Backend与原文坐标切片。
-v3以800 tokens为目标，常规600–1000，必要例外500–1200，参数位于source_utils.py。
-派生算法新增目标长度项、归一化片内代价与小节边界奖励，调整切分代价。
-候选细分改为安全完整句界，保护引号与括号，无法完整划分时记录失败。
-具体参数见根目录V3_METHOD.md。上游原样副本保留其历史2000–8000范围。
+要了解工作台如何依据章内结构、目标长度和语义变化选择切口，请阅读当前的选取方法。篇幅长度常量和切口评分各有对应的实现。[取材与审核](../METHODS.md#取材与审核) · [篇幅长度](../source_utils.py) · [切口评分](segmentation_project/algorithm.py)
