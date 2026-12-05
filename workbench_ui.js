@@ -749,7 +749,8 @@
     },form);
     const state=conn.configured?node('p','',T('本次会话已保存的配置','Settings saved for this session'),' · ',conn.model,' · ',conn.service):
       node('p','',T('尚未配置模型。你可以在这里填写服务信息，也可以由独立审核者回传答卷。','No model is configured. Enter a service here or import responses from an independent reviewer.'));
-    const box=node('details','reader-disclosure',node('summary','',T('设置审核与构题模型','Review and writing model settings')),state,form);
+    const box=node('details','reader-disclosure',node('summary','',T('设置审核与构题模型','Review and writing model settings'),
+      conn.configured?T('（已保存）',' (saved)'):null),state,form);
     if(conn.configured){
       const clear=button(T('断开连接','Disconnect')),msg=notice();box.append(actions(clear),msg);
       activate(ctx,clear,msg,async()=>{await api('/model-connection',{method:'DELETE'});if(ctx===current)route();});

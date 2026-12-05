@@ -2,7 +2,7 @@
 
 Build a writing or text-completion experiment from **passages, paragraphs and sentences** in a book. Import a chapter of scholarly writing or fiction, read each selection in context and export it with the original chapter. The workbench runs on your computer and opens in your browser.
 
-[**Quick start**](#quick-start) · [Download ZIP](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Reviewed extraction](#reviewed-extraction) · [Documentation](#documentation) · [中文](README.md)
+[**Quick start**](#quick-start) · [Download ZIP](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Reviewed extraction](#reviewed-extraction) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
 
 ![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
 
@@ -87,19 +87,19 @@ With **Reviewed extraction** selected, the workbench first uses local E5 to prep
 
 **Review by hand.** Mark each passage or paragraph **Keep** or **Exclude**, or select the qualifying sentences. Give a brief reason and click **Submit this group**. The workbench advances to the next batch or stage. You can do all three stages by hand without an API key.
 
-<details>
-<summary><strong>Use a review model</strong> · Connect a service, run a batch or import a response</summary>
-
-1. Expand **Review and writing model settings** on the review page. Enter the provider’s `/v1` base URL or its full Chat Completions endpoint, then the model name and access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents without encryption. Choose **Save connection** to keep the settings in memory for this session.
-2. Choose **Run this step with the model**. This sends the current batch and its context to the service and records the judgments. Repeat for each batch you want the model to review.
-
-If you have a completed response from an external tool, import it under **Advanced · External review response**.
-
-</details>
+You can also review each batch with your own language model, or import a completed response under **Advanced · External review response**. [Connect a model](#connect-a-model)
 
 When the run finishes, choose **Read and review** to inspect and export the results. If passages were accepted, the progress page also offers **Create writing tasks from passages**. Choose how many passages to use and the instruction language, then click **Prepare writing tasks**. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
 
 When you finish working, press **Ctrl+C** in the launcher or terminal window. The workbench saves your sources, run progress and submitted decisions locally. On your next visit, open **Extraction history** to find the run. If it is interrupted, open its progress page and choose **Resume**. If it is awaiting review, choose **Review items** on the progress page to see the pending work.
+
+## Connect a model
+
+To have a model review candidates or create writing tasks, open **Review and writing model settings** on the review or writing-task page. Quick extraction uses the local E5 model, so you can skip this section when trying the sample.
+
+1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
+2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.
+3. **Run a batch.** Choose **Run this step with the model** to send the current job to the endpoint and validate the response. Repeat when the next batch is ready. [Troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
 
 ## How we select examples from a book
 

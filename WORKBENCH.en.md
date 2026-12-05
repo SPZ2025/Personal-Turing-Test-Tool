@@ -98,8 +98,18 @@ Send this to `POST /runs`. For writing tasks send `{"kind":"tasks","parent_run_i
 
 Run states are queued, running, waiting_review, completed, failed and interrupted. Optional time-limited leases protect a job while a reviewer works; submit the lease token in `X-Review-Token`. Replaying an identical accepted submission is safe. Conflicting submissions get HTTP 409. Results support `q`, `offset` and `limit` (1–100). Encode sample IDs as one URL path component. Output kinds are passages, paragraphs, sentences, tasks and fiction drafts. Annotation decisions are accept, reject and flag with an optional note. ZIP layout follows the native engine and adds annotations.json.
 
+## Optional model service
+
 Enter the provider’s address on the review page, or pass `--endpoint URL --model MODEL_NAME` at startup with an optional `--key-env YOUR_KEY_VARIABLE`. For example, the base URL `https://provider.example/models/v1` expands to `https://provider.example/models/v1/chat/completions`. A full Chat Completions URL can be entered directly.
 
 To save a remote HTTP address in the browser, confirm that the access key and job contents may travel without encryption. REST clients do this by including the JSON boolean `"allow_remote_http": true` in that `PUT /api/v1/model-connection` request. HTTPS and loopback addresses can omit the field. Saving the settings keeps them in memory. **Run this step with the model** sends the current batch to the provider, with the key if configured. Human reviewers and external tools can also submit a response directly.
 
 This workbench targets a single local operator. Generation runs are queued and executed serially. Deploying a shared Internet-facing service would also require authentication, authorization and tenant isolation.
+
+### Troubleshoot a model connection
+
+| What you see | What to check |
+|---|---|
+| You cannot save a remote HTTP address | Check the scheme, host and port against the provider’s address. Enter the key in the separate key field. Confirm plain-text transmission again after changing the address. |
+| The heading says **(saved)**, but the provider has received no request | Saving stores settings for this session. Open a pending batch and choose **Run this step with the model**. |
+| Execution reports a failed model request or an invalid response | Compare the previewed URL and model name with the provider’s settings. Check the provider logs for the request, then inspect authentication and the response body. The workbench reads the job-specific JSON from `choices[0].message.content`. Both a connection failure and an invalid response can produce this message. |
