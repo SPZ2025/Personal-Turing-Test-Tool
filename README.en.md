@@ -52,6 +52,8 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 ### Try the sample
 
+![The empty library offers two starting points, Try a sample and Import text.](docs/images/library-en.png)
+
 1. **Run it.** In **My library**, choose **Try a sample**. This loads the example for your interface language. Leave **Quick extraction** selected and click **Extract samples**. The sample runs locally without an API key.
 2. **Read one result.** The three-chapter sample yields one passage, one paragraph and one sentence with the default settings. Two whole chapters remain available for training. Click **Read and review**, open the sentence tab and expand **Locate in full chapter** to see where the sentence came from.
 3. **Export it.** Click **Keep** below an item. This saves your decision and enables **Export kept materials**. For a note added later, click **Save note**. Export the selection and unzip it.
@@ -66,7 +68,11 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
 
-Under **Import texts → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**. Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
+Under **Import texts → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**.
+
+![The second chapter, The missing returns, is selected for a preview alongside the work title and author.](docs/images/import-en.png)
+
+Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
 
 | Mode | What you get |
 |---|---|
@@ -87,6 +93,8 @@ With **Reviewed extraction** selected, the workbench first uses local E5 to prep
 
 **Review by hand.** Mark each passage or paragraph **Keep** or **Exclude**, or select the qualifying sentences. Give a brief reason and click **Submit this group**. The workbench advances to the next batch or stage. You can do all three stages by hand without an API key.
 
+![Read the passage ending, choose whether to keep or exclude the candidate, and enter the reason for the decision.](docs/images/boundary-en.png)
+
 You can also review each batch with your own language model, or import a completed response under **Advanced · External review response**. [Connect a model](#connect-a-model)
 
 When the run finishes, choose **Read and review** to inspect and export the results. If passages were accepted, the progress page also offers **Create writing tasks from passages**. Choose how many passages to use and the instruction language, then click **Prepare writing tasks**. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
@@ -100,6 +108,8 @@ To have a model review candidates or create writing tasks, open **Review and wri
 1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
 2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.
 3. **Run a batch.** Choose **Run this step with the model** to send the current job to the endpoint and validate the response. Repeat when the next batch is ready. [Troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
+
+![Entering a remote HTTP base URL reveals the full request path and an explicit plain-text transmission checkbox.](docs/images/model-en.png)
 
 ## How we select examples from a book
 
