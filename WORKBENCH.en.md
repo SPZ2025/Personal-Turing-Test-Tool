@@ -4,7 +4,7 @@
 
 ## Files to prepare
 
-**For most projects, supply the original text as one UTF-8 `.txt` file per chapter. A standalone article can be a single file.** For example, a work called *Reading Room Notes* could have files named `01 The Sunday register.txt` and `02 The missing returns.txt`. Under **Import texts → Choose files**, select both files together, enter *Reading Room Notes* as the work title and enter the author’s name. The filename without its extension becomes the chapter title. Start each file with the first paragraph of prose. A new line starts a new paragraph, and blank lines also work. [Download an English TXT sample to import](examples/upload/chapter-01.en.txt)
+**For most projects, supply the original text as one UTF-8 `.txt` file per chapter. A standalone article can be a single file.** For example, a work called *Reading Room Notes* could have files named `01 The Sunday register.txt` and `02 The missing returns.txt`. Under **Import text → Choose files**, select both files together, enter *Reading Room Notes* as the work title and enter the author’s name. The filename without its extension becomes the chapter title. Start each file with the first paragraph of prose. A new line starts a new paragraph, and blank lines also work. [Download an English TXT sample to import](examples/upload/chapter-01.en.txt)
 
 | What you have | What to supply |
 |---|---|
@@ -58,19 +58,25 @@ When you run the command, open the address printed in the terminal. The example 
 
 ## Using the workspace
 
-Choose chapter files or drop them onto the import form. Add files in batches, move chapters up or down, or remove a file before saving. During review, you can switch items and return to a note you were editing in the same tab. Click **Save note** before refreshing or closing the page.
+A project uses one author’s chapters from a single input dataset. Use the project overview to move from extraction to writing tasks and return to the same project under **My projects** after a break.
 
-1. Open **Import texts** and load your source. Check the chapter titles, chapter count and text in the preview, then choose **Save and choose extraction method**. You can also start with **Try a sample** from the workspace.
-2. Choose an author and genre. **Quick extraction** produces passages, paragraphs and sentences for you to review. **Reviewed extraction** reviews passages first and then selects paragraphs and sentences from the remaining material.
-3. Start the extraction and follow it in the activity history. You can visit other works while processing continues and resume an interrupted extraction from its progress page.
-4. Open the results, switch material types, inspect the highlighted location in the chapter and mark each item to keep, exclude or revisit. Export your kept materials for a reading copy, structured records and linked source text. The complete ZIP includes all outputs and annotations.
-5. For reviewed extraction, the workbench presents a decision form when a judgment is needed. Once passages are selected, you can create writing tasks. Fiction also supports blind drafting. Both genres use a fresh context per stage. Use the model settings on the task page or import independently completed responses. Credentials are kept in memory for the local session. Run one step or keep the page open to run successive steps.
+| Project stage | Your action | When to continue |
+|---|---|---|
+| Prepare the source | Choose or drop chapter files. Check their order, author and text, then choose **Save and set up project**. Choose the author and genre and create the project. | After local E5 prepares the first candidates, the project is ready for review. |
+| Review the materials | Choose **Review materials** in the project overview. Review passages, then paragraphs and sentences. You can decide by hand, run the current group with a model or submit a response prepared elsewhere. | Processing continues after each submission. When all three stages finish, the overview shows the selected counts. |
+| Create writing tasks | Choose **Create tasks for all passages**. Scholarly projects begin with an argument map and fiction projects with a scene map. Complete construction, review and any revisions through a connected model or external responses. | When all inputs have been processed, approved tasks enter the package. Passages that yield no approved task remain in the passage file. Projects with zero accepted passages skip this stage. |
+| Check and download | Check the counts for passages, paragraphs, sentences, tasks and training chapters in the project overview. Choose **Download project ZIP**. | After unzipping, read `manifest.json` for totals and `task_index.jsonl` to match tasks to passages. |
+
+To inspect a sentence, open the materials reader from the project and expand **Locate in full chapter**. Personal flags and reading notes help you return to specific items. The package uses the decisions submitted during review. To explore candidate pools, use **Preview candidates only**. To produce an experiment dataset from these sources, start a reviewed project. [Project ZIP contents](README.en.md#inside-the-project-zip)
 
 ## Author quotas and the training reserve
 
 Count the E5 body-text tokens of the selected author in this input. Each 500,000 tokens targets 40 passages, 60 paragraphs and 80 sentences. Round each proportional target to the nearest integer (ties up), attempting at least one of each for a nonempty short input. Extraction favors consecutive whole chapters of one work. For multi-chapter inputs, the extraction budget is half the tokens. A single input chapter can be used in full. Eligibility and overlap rules still apply; the report lists any shortfall. Quick extraction returns three independent pools. Reviewed extraction allocates passages first, then paragraphs and sentences.
 
-Open progress for actual counts and the separate download of training chapters. The ZIP contains the reserve JSONL and a sampling report. Chapters outside the extraction window are checked against exposed targets, contexts and paragraphs for normalized exact matches within this author's input. Exclusions can reduce the usable reserve below half. Check for cross-author copies, near duplicates or overlapping versions when combining different inputs. The reserve is source text for RAG or LoRA; a further split between these uses is up to the researcher. Earlier runs retain their frozen rules.
+The final ZIP includes two views of the remaining material. They can contain the same text, so keep their units separate when reporting totals.
+
+- **Remaining stretches of text** are stored in `remaining_text.jsonl`. For each chapter the workbench subtracts the source spans of accepted passages, paragraphs and sentences, and retains the remaining continuous stretches that contain non-whitespace text. Some of this text may have appeared as background during review.
+- **Whole chapters reserved for training** are stored in `training_reserve.jsonl`. These come from outside the extraction window. Within the author’s input, the workbench checks normalized exact duplicates against exposed targets, context and other reserved chapters. This can leave less than half of the input available. A single-chapter project can have zero reserved chapters. Check for cross-author or cross-edition duplication separately when combining datasets.
 
 ## API
 
@@ -79,10 +85,20 @@ To try an API call, open **Advanced tools → API explorer** in the sidebar of t
 The prefix is `/api/v1`. Upload raw UTF-8 JSONL bytes using `POST /datasets?name=chapters.jsonl` with `application/x-ndjson`. The maximum upload size is published at `GET /health`. Other writes expect JSON. For example:
 
 ```json
-{"kind":"corpus","dataset_id":"<uploaded ID>","author":"author_demo","genre":"academic","mode":"pools","prompt_language":"en"}
+{"kind":"corpus","dataset_id":"<dataset_id>","author":"<scholar_id>","genre":"academic","mode":"reviewed","prompt_language":"en"}
 ```
 
-Send this to `POST /runs`. For writing tasks send `{"kind":"tasks","parent_run_id":"<completed reviewed run>","limit":5,"write":false}`. An accepted request returns 202 and a run ID. Reuse an `Idempotency-Key` for safe retries of the same creation request.
+Send this to `POST /runs` with the dataset ID and author from the upload. An accepted creation request returns HTTP 202. Use the corpus run ID as the project ID. You can reuse an `Idempotency-Key` when retrying an identical creation request.
+
+Read `stage` from `GET /runs/{id}/delivery` to decide what to do next.
+
+| `stage` | Next API call |
+|---|---|
+| `corpus` | Check the corpus run status. Fetch and process its jobs when it is `waiting_review`. |
+| `tasks_needed` | Send `{}` to `POST /runs/{id}/delivery/tasks`. This starts or reuses a writing-task run covering all accepted passages in this project. |
+| `tasks` | Use `task_run_id` to fetch and process its jobs or resume an interrupted run. Return to the project status endpoint. |
+| `ready` | Download `GET /runs/{id}/delivery/download` and save the response body as a ZIP. |
+| `preview` | This run contains candidate pools. Start a reviewed project from the same dataset for final delivery. |
 
 | Resource | Operations |
 |---|---|
@@ -92,11 +108,16 @@ Send this to `POST /runs`. For writing tasks send `{"kind":"tasks","parent_run_i
 | Reviews | GET runs/{id}/jobs, GET …/jobs/{job}, POST …/jobs/{job}/claim, PUT …/jobs/{job}, POST …/jobs/{job}/execute |
 | Results | GET runs/{id}/results/{kind} or …/{kind}/{item_id} |
 | Human annotations | GET runs/{id}/annotations, PUT …/annotations/{kind}/{item_id} |
-| Sampling budget and training reserve | GET runs/{id}/sampling, GET runs/{id}/download?selection=training |
+| Sampling budget and reserve statistics | GET runs/{id}/sampling |
 | Session model | GET, PUT, DELETE model-connection |
-| Complete or kept-only export | GET runs/{id}/download, GET runs/{id}/download?selection=accepted |
+| Project status | GET runs/{id}/delivery |
+| Start or reuse the writing-task run for the project | POST runs/{id}/delivery/tasks |
+| Verify the package before a browser download and get error details | POST runs/{id}/delivery/prepare |
+| Final project ZIP | GET runs/{id}/delivery/download |
 
-Run states are queued, running, waiting_review, completed, failed and interrupted. Optional time-limited leases protect a job while a reviewer works; submit the lease token in `X-Review-Token`. Replaying an identical accepted submission is safe. Conflicting submissions get HTTP 409. Results support `q`, `offset` and `limit` (1–100). Encode sample IDs as one URL path component. Output kinds are passages, paragraphs, sentences, tasks and fiction drafts. Annotation decisions are accept, reject and flag with an optional note. ZIP layout follows the native engine and adds annotations.json.
+Scripts that consume individual engine runs can still fetch `GET /runs/{id}/download` or request `selection=accepted` or `selection=training` for a subset. Use `/delivery/download` for the complete project package.
+
+Run states are queued, running, waiting_review, completed, failed and interrupted. Optional time-limited leases protect a job while a reviewer works; submit the lease token in `X-Review-Token`. Replaying an identical accepted submission is safe. Conflicting submissions get HTTP 409. Results support `q`, `offset` and `limit` (1–100). Encode sample IDs as one URL path component. Output kinds are passages, paragraphs, sentences, tasks and fiction drafts. Annotation decisions are accept, reject and flag with an optional note. The final project ZIP carries a manifest and an index linking approved tasks to corpus passages.
 
 ## Optional model service
 

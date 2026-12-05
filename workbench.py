@@ -99,6 +99,16 @@ def make_handler(app, provider=None):
             raw = self.raw({'application/json'}, MAX_JSON, optional=optional)
             return json_object(raw) if raw else {}
 
+        def send_zip(self, path, filename):
+            with path.open('rb') as stream:
+                self.send_response(200)
+                self.send_header('Content-Type','application/zip')
+                self.send_header('Content-Length',str(os.fstat(stream.fileno()).st_size))
+                self.send_header('Content-Disposition',f'attachment; filename="{filename}"')
+                self.send_header('Cache-Control','no-store')
+                self.end_headers()
+                shutil.copyfileobj(stream,self.wfile)
+
         def guard(self):
             host = self.headers.get('Host','').lower()
             port = self.server.server_port
@@ -194,6 +204,21 @@ def make_handler(app, provider=None):
                 raise ApiError(404,'not_found','Unknown resource')
             rid=s[1]
             tail=s[2:]
+            if tail==['delivery'] and method=='GET':
+                return self.send_data(app.delivery(rid))
+            if tail==['delivery','tasks'] and method=='POST':
+                allow_fields(self.body(optional=True),())
+                child=app.start_delivery_tasks(rid)
+                return self.send_data(child,202,location=prefix+'runs/'+child['id'])
+            if tail==['delivery','prepare'] and method=='POST':
+                allow_fields(self.body(optional=True),())
+                app.delivery_zip(rid)
+                return self.send_data({'ready':True})
+            if tail==['delivery','download'] and method=='GET':
+                project=app.get(rid)
+                parent=project['config'].get('parent_run_id',rid)
+                with app.lock(parent):
+                    return self.send_zip(app.delivery_zip(rid),f'project-{parent}.zip')
             if tail==['sampling'] and method=='GET':
                 run=app.get(rid)
                 if run['config']['kind']!='corpus':
@@ -281,14 +306,7 @@ def make_handler(app, provider=None):
                             archive=artifacts.download(cfg,work,folder,selection)
                         except artifacts.EmptySelection as error:
                             raise ApiError(409,'empty_selection',str(error)) from error
-                        with archive.open('rb') as stream:
-                            self.send_response(200)
-                            self.send_header('Content-Type','application/zip')
-                            self.send_header('Content-Length',str(os.fstat(stream.fileno()).st_size))
-                            self.send_header('Content-Disposition',f'attachment; filename="apt-{rid}{suffix}.zip"')
-                            self.send_header('Cache-Control','no-store')
-                            self.end_headers()
-                            shutil.copyfileobj(stream,self.wfile)
+                        self.send_zip(archive,f'apt-{rid}{suffix}.zip')
                     return
             raise ApiError(404,'not_found','Unknown route or method.')
 

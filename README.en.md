@@ -1,12 +1,10 @@
 # Personal Turing Test Corpus Workbench
 
-Build a writing or text-completion experiment from **passages, paragraphs and sentences** in a book. Import a chapter of scholarly writing or fiction, read each selection in context and export it with the original chapter. The workbench runs on your computer and opens in your browser.
+Turn an author’s scholarly writing or fiction into a dataset for completion and writing experiments. Import chapters, review passages, paragraphs and sentences in context, then create writing tasks from the accepted passages. Download **one project ZIP** containing the materials, their sources, the remaining text and whole chapters held back for training. The workbench runs locally and opens in your browser.
 
-[**Quick start**](#quick-start) · [Download ZIP](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Reviewed extraction](#reviewed-extraction) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
+[Quick start](#quick-start) · [Download the workbench](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Inside the project ZIP](#inside-the-project-zip) · [Reviewed extraction](#reviewed-extraction) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
 
-![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
-
-*In the bundled example, a librarian tests whether wooden rests protect old newspapers. Cover the selected sentence and read the lines on either side. What do they tell you about how the comparison was set up?* [Read the original chapter](examples/upload/The%20newspaper%20rests.txt)
+![Project overview showing progress, counts for each type of material and the available next action.](docs/images/project-en.png)
 
 ## Quick start
 
@@ -52,38 +50,38 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 ### Try the sample
 
-![The empty library offers two starting points, Try a sample and Import text.](docs/images/library-en.png)
+![The project home page offers a three-chapter sample and an entry point for importing your own source text.](docs/images/library-en.png)
 
-1. **Run it.** In **My library**, choose **Try a sample**. This loads the example for your interface language. Leave **Quick extraction** selected and click **Extract samples**. The sample runs locally without an API key.
-2. **Read one result.** The three-chapter sample yields one passage, one paragraph and one sentence with the default settings. Two whole chapters remain available for training. Click **Read and review**, open the sentence tab and expand **Locate in full chapter** to see where the sentence came from.
-3. **Export it.** Click **Keep** below an item. This saves your decision and enables **Export kept materials**. For a note added later, click **Save note**. Export the selection and unzip it.
+1. **Create a project.** Under **My projects**, select **Try a sample** to load three chapters in the interface language. Check the author, genre and instruction language, then choose **Create project**. To use a book of your own, start with **Import text**.
+2. **Review the materials.** The project overview shows the current stage and the next action. Choose **Review materials** when the candidates are ready. Read each group in context and submit your decisions, or run the group with a connected model. [What to look for](#reviewed-extraction)
+3. **Create writing tasks.** Return to the same project and choose **Create tasks for all passages**. Complete the analysis, construction and review steps using a connected model or responses prepared from the issued instructions. Every approved task links back to its source passage. [Connect a model](#connect-a-model)
+4. **Download the project ZIP.** Check the final counts, then choose **Download project ZIP**. If no passages qualified, the project can be downloaded with empty passage and task files. The archive includes the actual paragraph and sentence results and the remaining source text.
 
-| File in the selection ZIP | What to do with it |
-|---|---|
-| `阅读材料 - Reading copy.txt` | Open this plain-text file to read the items and their context. |
-| `materials.jsonl` | Load your selected records and annotations in a script. |
-| `source_units.jsonl` | Read the complete original chapters for the selected corpus items. |
+### Inside the project ZIP
+
+| What you want | Files | How they relate |
+|---|---|---|
+| Passages, paragraphs and sentences | `passages.jsonl`, `paragraphs.jsonl`, `sentences.jsonl` | Each record is an accepted target. Use `unit_id` to find the source chapter and `source_spans` to reconstruct the target. Paragraphs include their parent context and sentences include their original paragraph. |
+| Writing tasks | `tasks.jsonl`, `task_index.jsonl` | The first holds approved tasks. In the index, `task_line` is the one-based line number in `tasks.jsonl`, and `passage_id` matches the `sample_id` in `passages.jsonl`. |
+| Remaining text | `remaining_text.jsonl` | Contains each nonblank stretch left after subtracting the three types of targets from the original chapters, with source positions. These stretches can include context shown during review. |
+| Whole chapters held back for training | `training_reserve.jsonl` | Contains chapters outside the extraction window that passed the duplicate checks. Use this file when you need material held back for RAG or LoRA. |
+| Original chapters and inventory | `source_units.jsonl`, `manifest.json` | The chapter file contains the selected author’s full chapters from this input. The manifest lists actual counts and the IDs of passages without an approved task. |
 
 ## Bring your own book
 
 Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
 
-Under **Import texts → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and choose extraction method**.
+Under **Import text → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and set up project**.
 
 ![The second chapter, The missing returns, is selected for a preview alongside the work title and author.](docs/images/import-en.png)
 
-Select the author, choose **Academic and argumentative** or **Fiction and narrative**, and pick a mode.
+Check the author and choose **Academic and argumentative** or **Fiction and narrative**, then choose **Create project**. If you just want to examine candidates, the advanced **Preview candidates only** option produces three independent lists. Use a reviewed project to make the final ZIP.
 
-| Mode | What you get |
-|---|---|
-| **Quick extraction** | Three candidate lists to browse and mark yourself. The lists can draw on the same source material. |
-| **Reviewed extraction** | Passages, paragraphs and sentences selected in order, with distinct targets across all three. Accepted passages can also become writing tasks. |
-
-Click **Extract samples**. For every 500,000 source tokens by an author, the workbench aims for 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The progress page shows what qualified and which whole chapters you can download for RAG or LoRA. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
+For every 500,000 source tokens by an author, the workbench targets 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The source and the review decisions determine the final counts. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
 
 ## Reviewed extraction
 
-With **Reviewed extraction** selected, the workbench first uses local E5 to prepare passage candidates. When the progress page shows **Awaiting review**, it has a batch ready for a decision. Click **Review items**.
+A project first uses local E5 to prepare passage candidates. When the overview shows **Materials are ready for review**, choose **Review materials** to open the first group.
 
 | Stage | What you see and decide |
 |---|---|
@@ -97,13 +95,17 @@ With **Reviewed extraction** selected, the workbench first uses local E5 to prep
 
 You can also review each batch with your own language model, or import a completed response under **Advanced · External review response**. [Connect a model](#connect-a-model)
 
-When the run finishes, choose **Read and review** to inspect and export the results. If passages were accepted, the progress page also offers **Create writing tasks from passages**. Choose how many passages to use and the instruction language, then click **Prepare writing tasks**. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
+Return to **My projects** to continue after a break. Decisions submitted during corpus review determine which materials go into the ZIP. You can later add personal flags and reading notes without changing the project’s output.
 
-When you finish working, press **Ctrl+C** in the launcher or terminal window. The workbench saves your sources, run progress and submitted decisions locally. On your next visit, open **Extraction history** to find the run. If it is interrupted, open its progress page and choose **Resume**. If it is awaiting review, choose **Review items** on the progress page to see the pending work.
+Once corpus review is complete, the project overview offers to create writing tasks for all accepted passages. Only approved tasks enter the ZIP. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
+
+![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
+
+*In the bundled example, a librarian tests whether wooden rests protect old newspapers. Cover the selected sentence and read the lines on either side. What do they tell you about how the comparison was set up?* [Read the original chapter](examples/upload/The%20newspaper%20rests.txt)
 
 ## Connect a model
 
-To have a model review candidates or create writing tasks, open **Review and writing model settings** on the review or writing-task page. Quick extraction uses the local E5 model, so you can skip this section when trying the sample.
+To have a model review candidates or create writing tasks, open **Review and writing model settings** on the review or writing-task page. The local E5 model handles segmentation and token counts. You can review materials yourself and import externally prepared responses without configuring a service.
 
 1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
 2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.
@@ -135,7 +137,7 @@ Reviewed extraction checks both source positions and wording to exclude targets 
 
 | If you want to… | Read |
 |---|---|
-| Import a collection, review results or download a training reserve | [Workbench user guide](WORKBENCH.en.md) |
+| Import a collection, review results or identify chapters held back for training | [Workbench user guide](WORKBENCH.en.md) |
 | See how passages are split and targets are checked for overlap | [Selection methods and flowchart](METHODS.en.md) · [How we designed the method](#how-we-select-examples-from-a-book) |
 | Create writing tasks from accepted passages | [Scholarly writing](tools/argument_aware/README.en.md) · [Fiction](fiction_method.en.md) |
 | Reproduce an extraction or call the workbench from another program | [Command-line examples](METHODS.en.md#command-line-reproduction) · [REST API](WORKBENCH.en.md#api) |

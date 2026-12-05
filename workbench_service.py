@@ -15,6 +15,7 @@ import uuid
 from sampling import DENSITY
 from start_workbench import valid_model
 import workbench_engine as engine
+import workbench_delivery as delivery
 from workbench_store import Store
 
 
@@ -105,6 +106,7 @@ class Workbench:
         self.mutex = RLock()
         self.metadata_lock = RLock()
         self.run_locks = {}
+        self.delivery_counts = {}
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='pipeline')
         for p in self.runs_dir.glob('*/run.json'):
             m = read(p)
@@ -308,4 +310,81 @@ class Workbench:
             raise ApiError(409, 'outputs_not_ready', 'Outputs become available when this run completes.')
         folder = self.folder(rid)
         return run['config'], folder/'engine', folder
+
+    def cached_delivery_stat(self, run, names, read_count):
+        folder = self.folder(run['id'])
+        key = run['id'], names
+        stamp = delivery.stamps(delivery.engine_paths(folder, names))
+        cached = self.delivery_counts.get(key)
+        if cached is None or cached[0] != stamp:
+            cached = stamp, read_count(folder/'engine')
+            self.delivery_counts[key] = cached
+        return cached[1]
+
+    def delivery(self, rid):
+        requested = self.get(rid)
+        pid = requested['config'].get('parent_run_id', rid)
+        parent = self.get(pid)
+        cfg = parent['config']
+        if cfg['kind'] != 'corpus':
+            raise ApiError(409, 'invalid_project', 'A project must be rooted in a corpus extraction.')
+        counts = dict.fromkeys(('passages','paragraphs','sentences','tasks','training_reserve'))
+        state = dict(corpus_run_id=pid, corpus_status=parent['status'], task_run_id=None,
+                     task_status=None, stage='corpus', counts=counts)
+        try:
+            if cfg['mode'] == 'pools':
+                state['stage'] = 'preview'
+                if parent['status'] == 'completed':
+                    counts.update(self.cached_delivery_stat(parent, delivery.POOL_FILES, delivery.preview_counts))
+                return state
+            if parent['status'] != 'completed':
+                return state
+            counts.update(self.cached_delivery_stat(parent, delivery.CORPUS_FILES, delivery.corpus_counts))
+            if counts['passages'] == 0:
+                state['stage'], counts['tasks'] = 'ready', 0
+                return state
+            full = [r for r in self.all_runs() if r['config'].get('parent_run_id') == pid
+                    and r['config']['genre'] == cfg['genre'] and r['config']['limit'] >= counts['passages']]
+            if not full:
+                state['stage'] = 'tasks_needed'
+                return state
+            # Prefer a deliverable run, then one making progress, then a
+            # resumable one. all_runs() orders alternatives newest first.
+            child = min(full, key=lambda r: (r['status'] != 'completed',
+                                             r['status'] in ('interrupted','failed')))
+            state.update(task_run_id=child['id'], task_status=child['status'], stage='tasks')
+            if child['status'] == 'completed':
+                state['stage'] = 'ready'
+                counts['tasks'] = self.cached_delivery_stat(child, delivery.TASK_FILES[cfg['genre']],
+                                                             lambda folder: delivery.task_count(child, folder))
+            return state
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            raise ApiError(409, 'delivery_artifacts_incomplete',
+                           'The completed run lacks verified delivery metadata: '+str(error)) from error
+
+    def start_delivery_tasks(self, rid):
+        pid = self.get(rid)['config'].get('parent_run_id', rid)
+        with self.lock(pid):
+            state = self.delivery(pid)
+            if state['task_run_id']:
+                return self.get(state['task_run_id'])
+            if state['stage'] != 'tasks_needed':
+                raise ApiError(409, 'tasks_not_available', 'Complete a reviewed extraction with accepted passages first.')
+            return self.create(dict(kind='tasks', parent_run_id=pid, limit=state['counts']['passages']),
+                               'project-tasks-'+pid)
+
+    def delivery_zip(self, rid):
+        pid = self.get(rid)['config'].get('parent_run_id', rid)
+        with self.lock(pid):
+            state = self.delivery(pid)
+            if state['stage'] != 'ready':
+                raise ApiError(409, 'delivery_not_ready', 'Finish corpus review and writing tasks before downloading the project.')
+            parent = self.get(pid)
+            child = self.get(state['task_run_id']) if state['task_run_id'] else None
+            source = self.store.source(parent['config']['dataset_id'])
+            try:
+                return delivery.write_archive(self.folder(pid), parent, child, source, state)
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                raise ApiError(409, 'delivery_artifacts_incomplete',
+                               'Could not verify the project files: '+str(error)) from error
 

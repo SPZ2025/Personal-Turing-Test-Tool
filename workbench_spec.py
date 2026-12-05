@@ -33,6 +33,7 @@ BOOL={'type':'boolean'}
 LANG=enum('zh','en')
 GENRE=enum('academic','fiction')
 DECISION=enum('accept','reject','flag')
+DELIVERY_KINDS=('passages','paragraphs','sentences','tasks','training_reserve')
 CORPUS = obj({'kind':enum('corpus'),'dataset_id':STRING,'author':STRING,'genre':GENRE,
               'mode':enum('pools','reviewed'),'prompt_language':LANG,
               'sentence_target':dict(type='integer',minimum=1,maximum=1000000)},
@@ -48,6 +49,10 @@ SCHEMAS = {
         obj({'chapters':INTEGER,'sections':INTEGER,'paragraphs':INTEGER})}},('id','name','authors')),
     'Run':obj({'id':STRING,'status':enum('queued','running','waiting_review','completed','failed','interrupted'),
                'config':{'type':'object'},'error':{'type':['string','null']},'created_at':STRING,'updated_at':STRING},('id','status','config')),
+    'Delivery':obj({'corpus_run_id':STRING,'task_run_id':{'type':['string','null']},
+                    'stage':enum('preview','corpus','tasks_needed','tasks','ready'),
+                    'counts':obj({k:{'type':['integer','null'],'minimum':0} for k in DELIVERY_KINDS},DELIVERY_KINDS)},
+                   ('corpus_run_id','task_run_id','stage','counts')),
     'Job':obj({'id':STRING,'stage':STRING,'packet':{'type':'object'}},('id','stage','packet')),
     'Claim':obj({'owner':STRING,'ttl_seconds':dict(type='integer',minimum=30,maximum=3600,default=300)},('owner',),strict=True),
     'Lease':obj({'owner':STRING,'expires_at':INTEGER,'token':STRING}),
@@ -99,6 +104,13 @@ def specification():
     add('post','/runs','启动切分或构题 / Queue a corpus or task run',ref('Run'),code=202,body=ref('RunRequest'),
         params=[param('Idempotency-Key','header',STRING)],example={'kind':'corpus','dataset_id':'','author':'','genre':'fiction','mode':'pools','prompt_language':'zh'})
     add('get','/runs/{run_id}','进度与错误 / Poll a run',ref('Run'))
+    add('get','/runs/{run_id}/delivery','项目阶段与最终成果数量 / Project stage and delivery counts',ref('Delivery'))
+    add('post','/runs/{run_id}/delivery/tasks','为全部入选篇幅开始或继续构题 / Start or find writing tasks for all selected passages',
+        ref('Run'),code=202,body=EMPTY)
+    add('post','/runs/{run_id}/delivery/prepare','核对成果文件并准备下载 / Verify and prepare the project ZIP',
+        obj({'ready':BOOL},('ready',)),body=EMPTY)
+    add('get','/runs/{run_id}/delivery/download','下载项目最终成果包 / Download the complete project',
+        {'type':'string','format':'binary'},produces='application/zip')
     add('get','/runs/{run_id}/sampling','取样配额和预留统计 / Sampling budget and reserve',obj({'report':{'type':['object','null']}}))
     add('post','/runs/{run_id}/resume','恢复失败或中断的运行 / Resume a run',ref('Run'),code=202,body=EMPTY)
     add('get','/runs/{run_id}/jobs','待处理派单 / Pending review or writing jobs',listing('Job'))

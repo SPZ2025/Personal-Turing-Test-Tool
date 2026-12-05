@@ -182,6 +182,46 @@ class WorkbenchHTTPTests(TestCase):
             self.assertEqual(set(bundle.namelist()),{'sampling_report.json','training_reserve.jsonl'})
             self.assertEqual(bundle.read('training_reserve.jsonl'),CHAPTER_BYTES)
 
+    def test_project_preview_cannot_be_downloaded_as_a_reviewed_delivery(self):
+        with patch('workbench_service.engine.drive', side_effect=make_pool_outputs):
+            run = self.api('POST', '/runs', self.corpus_request('pools'), status=202)
+            path = '/runs/' + run['id']
+            self.await_status(path, 'completed')
+        self.assertEqual(self.api('GET', path + '/delivery')['stage'], 'preview')
+        self.check_error('POST', path + '/delivery/prepare', 409, 'delivery_not_ready')
+        self.check_error('GET', path + '/delivery/download', 409, 'delivery_not_ready')
+        self.check_error('POST', path + '/delivery/tasks', 409, 'tasks_not_available')
+        self.check_error('POST', path + '/delivery/tasks', 422, 'invalid_input', body={'limit': 1})
+
+    def test_project_with_no_selected_targets_delivers_the_original_remaining_text(self):
+        def finish_empty(config, engine_dir, source, model):
+            engine_dir.mkdir()
+            for name in ('source_units', 'chapters'):
+                (engine_dir / (name + '.jsonl')).write_bytes(source.read_bytes())
+            for name in ('passages', 'paragraphs', 'sentences'):
+                (engine_dir / (name + '.jsonl')).write_bytes(b'')
+            service.save(engine_dir / 'verification.json', {
+                'counts': dict(passages=0, paragraphs=0, sentences=0)})
+            service.save(engine_dir / 'protocol.json', {'author': config['author']})
+            return 'completed'
+
+        with patch('workbench_service.engine.drive', side_effect=finish_empty):
+            run = self.api('POST', '/runs', self.corpus_request('reviewed'), status=202)
+            path = '/runs/' + run['id']
+            self.await_status(path, 'completed')
+        state = self.api('GET', path + '/delivery')
+        self.assertEqual((state['stage'], state['counts']['tasks']), ('ready', 0))
+        self.assertEqual(self.api('POST', path + '/delivery/prepare'), {'ready': True})
+        raw, headers = self.request('GET', '/api/v1' + path + '/delivery/download')
+        self.assertEqual(headers.get_content_type(), 'application/zip')
+        self.assertIn('project-' + run['id'] + '.zip', headers['Content-Disposition'])
+        self.assertEqual(int(headers['Content-Length']), len(raw))
+        with ZipFile(BytesIO(raw)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(json.loads(archive.read('remaining_text.jsonl'))['text'], CHAPTER['text'])
+            self.assertEqual(json.loads(archive.read('manifest.json'))['corpus_run_id'], run['id'])
+            self.assertEqual(archive.read('tasks.jsonl'), b'')
+
     def test_upload_preflight_and_http_errors(self):
         self.check_error('POST', '/datasets', 415, 'unsupported_media_type',
                          body=CHAPTER_BYTES, headers={'Content-Type': 'text/plain'})

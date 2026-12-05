@@ -33,16 +33,17 @@ flowchart TD
 
 每 **50 万个 E5 正文 tokens** 的目标为 **40 篇幅、60 段落、80 句子**。例如 25 万 tokens 对应 20 / 30 / 40。各类按比例四舍五入，非空小样本每类至少尝试一条。符合条件的材料不足时，报告记录实际产量和缺口。
 
-系统尽量从同一作品的连续整章取材。多章输入的提取预算为正文 tokens 的一半，单章输入可使用整章。窗口外的整章还会与本作者已暴露的文本、上下文及其他留用章核对重复，因此最终训练留量以进度页的统计为准。有可用整章时，可单独下载 `training_reserve.jsonl` 和 `sampling_report.json`。[配额和训练留量](WORKBENCH.md#按作者分配规模与训练原文)
+系统尽量从同一作品的连续整章取材。多章输入的提取预算为正文 tokens 的一半，单章输入可使用整章。窗口外的整章还会与本作者已暴露的文本、上下文及其他留用章核对重复，最终保留的完整章节收录在项目成果包的 `training_reserve.jsonl` 中。成果包还附有扣除三类已选正文后的剩余原文区间。[配额和训练留量](WORKBENCH.md#按作者分配规模与训练原文)
 
 ## 输出文件与原文坐标
 
 | 文件 | 内容与用途 |
 |---|---|
 | `passages.jsonl`、`paragraphs.jsonl`、`sentences.jsonl` | 三类目标的原文在 `text` 中。段落的 `context` 是其所在篇幅或作为背景的正文区间，句子的 `paragraph` 是其所在的完整自然段。 |
-| `source_units.jsonl` | 工作台完整语料包中的章级原文。用条目的 `unit_id` 找到章节，再按 `source_spans` 还原目标。 |
-| `audit/`、`verification.json` | 逐项审核包包含分阶段审核记录与最终核验。快速提取的候选则标为 `semantic_review: unreviewed`。 |
-| `materials.jsonl`、`阅读材料 - Reading copy.txt` | 选择「导出我保留的材料」时生成。前者供程序读取，后者可直接阅读。语料选集附所选条目对应的原始章节。 |
+| `source_units.jsonl` | 项目输入中所选作者的完整原章。用条目的 `unit_id` 找到章节，再按 `source_spans` 还原目标。 |
+| `tasks.jsonl`、`task_index.jsonl` | 每条获批任务的题面及其对应篇幅。索引含从 1 起算的题面行号 `task_line` 和篇幅编号 `passage_id`。 |
+| `remaining_text.jsonl`、`training_reserve.jsonl` | 前者为扣除三类目标后剩余的原文区间，可能含题目上下文。后者为专门留出的整章，已核对与暴露内容的重复。 |
+| `manifest.json` | 各文件的记录数、没有获批任务的篇幅编号，以及原文坐标约定。 |
 
 原文坐标从 0 开始，包含起点、排除终点，按 Unicode 字符计数。篇幅压缩段间多余空行后，一条目标可能对应多个区间。按顺序拼接所有区间即可精确恢复它。段落和句子的背景坐标分别在 `context_source_spans` 和 `paragraph_source_spans`。
 
@@ -52,7 +53,7 @@ original = chapter["text"]
 assert "".join(original[start:end] for start, end in item["source_spans"]) == item["text"]
 ```
 
-入选篇幅还可用于构建写作任务，导出包包含题面及其原篇幅索引。[学术任务协议](tools/argument_aware/README.md) · [小说场景任务设计](fiction_method.md)
+学术篇幅依据论证构题，小说篇幅依据场景构题。[学术任务协议](tools/argument_aware/README.md) · [小说场景任务设计](fiction_method.md)
 
 ## 命令行复现
 
