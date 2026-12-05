@@ -712,12 +712,43 @@
     const url=input('url','endpoint'), model=input('text','model'), key=input('password','key');
     url.required=model.required=true;key.autocomplete='off';
     const save=button(T('保存连接','Save connection'),false,'submit'), info=notice();
-    const form=node('form','stack',field(T('兼容 Chat Completions 的完整服务地址','Full Chat Completions endpoint URL'),url),
+    const help=node('small','muted',T('可粘贴服务商提供的 /v1 基础地址，或直接填写 Chat Completions 接口。','Paste the provider’s /v1 base URL or the full Chat Completions endpoint.'));
+    const target=node('p','muted');
+    const allowHttp=input('checkbox','allow_remote_http');
+    const consent=node('label','check',allowHttp,T('我同意向此地址使用未加密的 HTTP。执行时，访问密钥（如有）和送审材料会明文传输。',
+      'I agree to use unencrypted HTTP for this address. Running a model step will send the access key (if supplied) and review material in plain text.'));
+    let lastAddress;
+    function refreshEndpoint(){
+      const raw=url.value.trim();
+      if(raw!==lastAddress){allowHttp.checked=false;lastAddress=raw;}
+      let parsed;
+      try { parsed=new URL(raw); } catch {}
+      const valid=parsed && /^https?:\/\//i.test(raw) && !parsed.username && !parsed.password && !/[?#\\\s]/.test(raw);
+      const remoteHttp=Boolean(valid && parsed.protocol==='http:' && !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(raw));
+      allowHttp.required=remoteHttp;allowHttp.disabled=!remoteHttp;consent.hidden=!remoteHttp;
+      target.hidden=!valid;
+      target.replaceChildren();
+      if(valid){
+        const basePath=parsed.pathname.replace(/\/+$/,'');
+        const endpoint=basePath.endsWith('/v1') ? raw.replace(/\/+$/,'')+'/chat/completions' : raw;
+        target.append(T('执行时请求的地址','Endpoint used for execution'),' · ',node('code','',endpoint));
+      }
+      url.setCustomValidity(raw && !valid ? language.text('请填写 http:// 或 https:// 服务地址，并移除地址中的凭据、查询参数或片段。',
+        'Enter an http:// or https:// address without embedded credentials, a query string or a fragment.') : '');
+    }
+    url.addEventListener('input',refreshEndpoint);url.addEventListener('change',refreshEndpoint);
+    refreshEndpoint();
+    const form=node('form','stack',field(T('模型服务地址','Model API address'),url),help,target,consent,
       field(T('模型名','Model name'),model),field(T('访问密钥（如服务需要）','Access key (if required)'),key),
-      node('small','muted',T('连接仅保存在本次本机服务内。点击执行时，当前阶段的材料才发送到该地址。','The connection is held in memory for this local session. Stage inputs are sent when you choose to run a model step.')),actions(save),info);
-    activate(ctx,save,info,async()=>{await api('/model-connection',{method:'PUT',json:{endpoint:url.value.trim(),model:model.value.trim(),key:key.value}});key.value='';if(ctx===current)route();},form);
-    const state=conn.configured?node('p','',T('当前连接','Current connection'),' · ',conn.model,' · ',conn.service):
-      node('p','',T('尚未连接。可连接自己的模型，也可以由独立审核者回传各阶段答卷。','No model is connected. Connect your model or import completed responses from independent reviewers.'));
+      node('small','muted',T('设置仅保存在本次工作台服务的内存中。点击执行时才会请求模型。','Settings stay in memory for this workbench session. A request is sent when you run a model step.')),actions(save),info);
+    activate(ctx,save,info,async()=>{
+      refreshEndpoint();
+      if(!form.reportValidity()){info.replaceChildren();return;}
+      await api('/model-connection',{method:'PUT',json:{endpoint:url.value.trim(),model:model.value.trim(),key:key.value,allow_remote_http:!allowHttp.disabled && allowHttp.checked}});
+      key.value='';if(ctx===current)route();
+    },form);
+    const state=conn.configured?node('p','',T('本次会话已保存的配置','Settings saved for this session'),' · ',conn.model,' · ',conn.service):
+      node('p','',T('尚未配置模型。你可以在这里填写服务信息，也可以由独立审核者回传答卷。','No model is configured. Enter a service here or import responses from an independent reviewer.'));
     const box=node('details','reader-disclosure',node('summary','',T('设置审核与构题模型','Review and writing model settings')),state,form);
     if(conn.configured){
       const clear=button(T('断开连接','Disconnect')),msg=notice();box.append(actions(clear),msg);

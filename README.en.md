@@ -90,7 +90,7 @@ With **Reviewed extraction** selected, the workbench first uses local E5 to prep
 <details>
 <summary><strong>Use a review model</strong> · Connect a service, run a batch or import a response</summary>
 
-1. Expand **Review and writing model settings** on the review page. Enter your provider’s full Chat Completions endpoint URL (often ending in `/v1/chat/completions`), model name and access key if required. Choose **Save connection**. The connection stays in memory for this session.
+1. Expand **Review and writing model settings** on the review page. Enter the provider’s `/v1` base URL or its full Chat Completions endpoint, then the model name and access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents without encryption. Choose **Save connection** to keep the settings in memory for this session.
 2. Choose **Run this step with the model**. This sends the current batch and its context to the service and records the judgments. Repeat for each batch you want the model to review.
 
 If you have a completed response from an external tool, import it under **Advanced · External review response**.

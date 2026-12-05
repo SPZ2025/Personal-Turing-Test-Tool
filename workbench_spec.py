@@ -82,7 +82,11 @@ def specification():
     connection=obj({'configured':BOOL,'service':{'type':['string','null']},'model':{'type':['string','null']}})
     add('get','/model-connection','本次会话的模型连接 / Current model connection',connection)
     add('put','/model-connection','设置本次会话的模型 / Set session model',connection,
-        body=obj({'endpoint':STRING,'model':STRING,'key':{'type':'string','writeOnly':True}},('endpoint','model'),strict=True))
+        body=obj({'endpoint':{'type':'string','description':'Chat Completions URL or /v1 base URL'},
+                  'model':STRING,'key':{'type':'string','writeOnly':True},
+                  'allow_remote_http':{'type':'boolean','default':False,
+                                       'description':'Explicitly allow unencrypted HTTP for this remote endpoint.'}},
+                 ('endpoint','model'),strict=True))
     add('delete','/model-connection','断开本次会话的模型 / Disconnect model',connection)
     add('get','/datasets','语料目录 / List datasets',listing('Dataset'))
     add('post','/datasets','上传并校验 UTF-8 JSONL / Upload chapters',ref('Dataset'),code=201,

@@ -124,6 +124,37 @@ class WorkbenchHTTPTests(TestCase):
         self.assertFalse(self.api('DELETE',path)['configured'])
         self.assertFalse(self.api('GET','/health')['model_service'])
 
+    def test_remote_http_consent_is_explicit_and_specific_to_each_save(self):
+        path = '/model-connection'
+        body = {'endpoint': 'http://provider.invalid:8080/v1', 'model': 'fixture'}
+        with patch('review_client.urlopen') as send:
+            for value in (False, 'true', 1, None):
+                with self.subTest(value=value):
+                    self.check_error('PUT', path, 422, 'invalid_input',
+                                     body={**body, 'allow_remote_http': value})
+            self.assertFalse(self.api('GET', path)['configured'])
+            self.assertTrue(self.api('PUT', path, {**body, 'allow_remote_http': True})['configured'])
+            self.check_error('PUT', path, 422, 'invalid_input',
+                             body={**body, 'endpoint': 'http://another.invalid/v1'})
+            self.assertEqual(self.api('GET', path)['service'], 'provider.invalid')
+            send.assert_not_called()
+
+    def test_execute_posts_to_completions_under_the_saved_provider_base(self):
+        path, job, answer = self.create_fiction_job()
+        body = {'endpoint': 'http://provider.invalid:8080/proxy/v1/', 'model': 'fixture',
+                'key': 'test-only', 'allow_remote_http': True}
+        response = {'choices': [{'message': {'content': json.dumps(answer)}}]}
+        with patch('review_client.urlopen', return_value=BytesIO(json.dumps(response).encode())) as send:
+            self.api('PUT', '/model-connection', body)
+            send.assert_not_called()
+            self.api('POST', path + '/jobs/' + job['id'] + '/execute')
+            send.assert_called_once()
+            request = send.call_args.args[0]
+            self.assertEqual(request.full_url, 'http://provider.invalid:8080/proxy/v1/chat/completions')
+            self.assertEqual(request.get_header('Authorization'), 'Bearer test-only')
+            self.assertEqual(json.loads(request.data)['model'], 'fixture')
+        self.await_status(path, 'completed')
+
     def test_incomplete_model_cannot_start_an_extraction(self):
         body = self.corpus_request()
         (self.model/'model.safetensors').unlink()

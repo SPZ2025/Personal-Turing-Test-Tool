@@ -3,9 +3,30 @@ import argparse
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from pipeline import read
+
+
+def chat_endpoint(value, *, allow_remote_http=False):
+    """Accept a deployment's /v1 base or its complete Chat Completions URL."""
+    if not isinstance(value, str):
+        raise ValueError('Enter a model endpoint URL.')
+    value = value.strip()
+    if not value or '\\' in value or any(c.isspace() or ord(c) < 32 for c in value):
+        raise ValueError('Enter a valid HTTP or HTTPS model URL.')
+    parts = urlsplit(value)
+    if (parts.scheme not in ('http', 'https') or not parts.hostname or parts.username is not None
+            or parts.query or parts.fragment or parts.port == 0):
+        raise ValueError('Use an HTTP or HTTPS model URL without embedded credentials, query or fragment.')
+    if (parts.scheme == 'http' and parts.hostname not in ('localhost', '127.0.0.1', '::1')
+            and not allow_remote_http):
+        raise ValueError('Remote HTTP is unencrypted. Confirm its use for this model address.')
+    path = parts.path.rstrip('/')
+    if path.endswith('/v1'):
+        return parts._replace(path=path + '/chat/completions').geturl()
+    return value
 
 
 def complete(job, endpoint, model, key, timeout):
@@ -25,7 +46,8 @@ def complete(job, endpoint, model, key, timeout):
     headers = {'Content-Type': 'application/json'}
     if key:
         headers['Authorization'] = 'Bearer ' + key
-    req = Request(endpoint, data=json.dumps(body).encode(), headers=headers, method='POST')
+    req = Request(chat_endpoint(endpoint, allow_remote_http=True),
+                  data=json.dumps(body).encode(), headers=headers, method='POST')
     with urlopen(req, timeout=timeout) as response:
         msg = json.load(response)['choices'][0]['message']['content']
     result = json.loads(msg)
@@ -44,7 +66,7 @@ def complete(job, endpoint, model, key, timeout):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--job', required=True, type=Path)
-    parser.add_argument('--endpoint', required=True, help='Full chat completions endpoint URL')
+    parser.add_argument('--endpoint', required=True, help='Chat Completions endpoint or /v1 base URL')
     parser.add_argument('--model', required=True)
     parser.add_argument('--key-env', help='Environment variable holding the optional API credential')
     parser.add_argument('--timeout', default=120, type=float)

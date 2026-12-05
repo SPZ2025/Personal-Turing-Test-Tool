@@ -110,6 +110,8 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 
 ## 可选模型服务
 
-启动时可添加 `--endpoint FULL_CHAT_COMPLETIONS_URL --model MODEL_NAME`，需要凭据时再加 `--key-env YOUR_KEY_VARIABLE`。网页执行某个模型派单时，该派单内容会发送到配置的服务。默认通过既有本地 E5 和外部提交的审核结果工作；上传文件本身不会触发远程模型调用。小说各语义环节分别发起独立请求。自建 worker 同样可直接领取、执行和回传派单，实际 actor/model 随学术审核提交。
+在审核页填写服务商提供的地址，或启动时传入 `--endpoint URL --model MODEL_NAME`，密钥可通过 `--key-env YOUR_KEY_VARIABLE` 读取。例如，基础地址 `https://provider.example/models/v1` 会补成 `https://provider.example/models/v1/chat/completions`。如果服务商给出了完整的 Chat Completions 路径，可以直接填入。
+
+在页面上保存远程 HTTP 地址时，需要勾选明文传输确认。通过 `PUT /api/v1/model-connection` 配置时，在该次请求中使用 JSON 布尔值 `"allow_remote_http": true`。使用 HTTPS 或本机回环地址时可省略该字段。「保存连接」只保存本次会话的设置。点击「用模型执行当前环节」才会把该组材料发送到模型服务，并在需要时携带密钥。手工审核和外部答卷也可以直接提交。
 
 本工作台按单机个人使用设计。后台串行执行生成运行，查询和不同运行的审阅可并发。多人公网身份、角色、租户隔离和公网部署不在这一版本的运行配置内。

@@ -149,20 +149,17 @@ def make_handler(app, provider=None):
             if s==['model-connection']:
                 if method=='PUT':
                     b=self.body()
-                    allow_fields(b,('endpoint','model','key'))
+                    allow_fields(b,('endpoint','model','key','allow_remote_http'))
                     endpoint,model,key=b.get('endpoint'),b.get('model'),b.get('key')
                     if not all(isinstance(x,str) and x.strip() and len(x)<2048 for x in (endpoint,model)):
-                        raise ValueError('Enter the complete endpoint URL and model name.')
-                    endpoint,model=endpoint.strip(),model.strip()
-                    parsed=urlsplit(endpoint)
-                    local=parsed.hostname in ('localhost','127.0.0.1','::1')
-                    if (not parsed.hostname or parsed.username or parsed.password or parsed.fragment or parsed.query
-                            or not (parsed.scheme=='https' or (local and parsed.scheme=='http'))
-                            or any(c.isspace() for c in endpoint)):
-                        raise ValueError('Use HTTPS or a local HTTP model address without URL credentials or query parameters.')
+                        raise ValueError('Enter the model URL and model name.')
+                    consent=b.get('allow_remote_http',False)
+                    if not isinstance(consent,bool):
+                        raise ValueError('allow_remote_http must be a boolean.')
+                    endpoint=review_client.chat_endpoint(endpoint,allow_remote_http=consent)
                     if key is not None and (not isinstance(key,str) or len(key)>8192 or any(ord(c)<32 for c in key)):
                         raise ValueError('Invalid credential.')
-                    connection[0]=dict(endpoint=endpoint,model=model,key=key or None)
+                    connection[0]=dict(endpoint=endpoint,model=model.strip(),key=key or None)
                 elif method=='DELETE':
                     connection[0]=None
                 cfg=connection[0]
@@ -319,13 +316,19 @@ def main():
     parser.add_argument('--port',type=int,default=8000)
     parser.add_argument('--model-path',type=Path,
                         help='Local E5 folder; defaults to APT_E5_MODEL_PATH or models/multilingual-e5-small')
-    parser.add_argument('--endpoint',help='Optional complete Chat Completions URL')
+    parser.add_argument('--endpoint',help='Optional Chat Completions endpoint or /v1 base URL')
     parser.add_argument('--model',help='Model served by the endpoint')
     parser.add_argument('--key-env',help='Name of environment variable for the optional service credential')
     a=parser.parse_args()
     if bool(a.endpoint)!=bool(a.model) or (a.key_env and (not a.endpoint or not os.environ.get(a.key_env))):
         parser.error('Supply --endpoint and --model together; --key-env must name an existing credential.')
-    provider=dict(endpoint=a.endpoint,model=a.model,key=os.environ.get(a.key_env) if a.key_env else None) if a.endpoint else None
+    provider=None
+    if a.endpoint:
+        try:
+            endpoint=review_client.chat_endpoint(a.endpoint,allow_remote_http=True)
+        except ValueError as error:
+            parser.error(str(error))
+        provider=dict(endpoint=endpoint,model=a.model,key=os.environ.get(a.key_env) if a.key_env else None)
     with workspace_lock(a.data_dir):
         app=Workbench(a.data_dir,a.model_path or configured_model())
         try:
