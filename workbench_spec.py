@@ -97,6 +97,11 @@ def specification():
     add('post','/datasets','上传并校验 UTF-8 JSONL / Upload chapters',ref('Dataset'),code=201,
         params=[param('name','query',STRING)],body=STRING,media='application/x-ndjson')
     add('get','/datasets/{dataset_id}','语料详情 / Dataset metadata',ref('Dataset'))
+    add('get','/datasets/{dataset_id}/excerpt','所选作者首章的正文摘录 / Opening excerpt for the selected author',
+        obj(dict(scholar_id=STRING,document_title=STRING,unit_id=STRING,unit_title=STRING,
+                 unit_offset=dict(type='integer',minimum=0),excerpt={'type':'string','maxLength':220},truncated=BOOL),
+            ('scholar_id','document_title','unit_id','unit_title','unit_offset','excerpt','truncated')),
+        params=[param('author','query',STRING,True)])
     add('get','/datasets/{dataset_id}/units','查找原章 / Find source chapters',obj({'total':INTEGER,'items':array(obj())}),
         params=[param('q','query',STRING),param('offset','query',dict(type='integer',minimum=0)),param('limit','query',dict(type='integer',minimum=1,maximum=100))])
     add('get','/datasets/{dataset_id}/units/{unit_id}','回取章级原文 / Retrieve an original chapter',obj({'unit_id':STRING,'text':STRING}))
@@ -115,6 +120,11 @@ def specification():
     add('post','/runs/{run_id}/resume','恢复失败或中断的运行 / Resume a run',ref('Run'),code=202,body=EMPTY)
     add('get','/runs/{run_id}/jobs','待处理派单 / Pending review or writing jobs',listing('Job'))
     add('get','/runs/{run_id}/jobs/{job_id}','获取某条待审派单 / Retrieve one pending job',ref('Job'))
+    add('get','/runs/{run_id}/jobs/{job_id}/passages','按送审顺序阅读候选篇幅全文 / Read full passages for a pending boundary review',
+        obj({'items':array(obj(dict(candidate_id=STRING,text=STRING),('candidate_id','text')))},('items',)))
+    add('get','/runs/{run_id}/jobs/{job_id}/source','在原章定位当前审核候选 / Locate an assigned corpus candidate in its chapter',
+        obj(dict(unit_id=STRING,unit_title=STRING,text=STRING,source_spans=array(array(INTEGER))),
+            ('unit_id','unit_title','text','source_spans')),params=[param('candidate_id','query',STRING,True)])
     add('post','/runs/{run_id}/jobs/{job_id}/claim','领取限时派单 / Claim a review lease',ref('Lease'),body=ref('Claim'),example={'owner':'reviewer','ttl_seconds':300})
     add('put','/runs/{run_id}/jobs/{job_id}','提交派单结果 / Submit a bound response',ref('Run'),body=ref('ReviewEnvelope'),params=[param('X-Review-Token','header',STRING)])
     add('post','/runs/{run_id}/jobs/{job_id}/execute','发送给已配置模型 / Execute one job at the configured endpoint',ref('Run'),body=EMPTY)

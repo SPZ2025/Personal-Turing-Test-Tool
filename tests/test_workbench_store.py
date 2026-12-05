@@ -49,6 +49,67 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             reopened.source('../runs/example')
 
+    def test_pending_candidate_location_is_bound_to_the_review_and_author(self):
+        ds = self.store.upload(self.raw, 'source.jsonl')
+        cfg = dict(kind='corpus', dataset_id=ds['id'], author='A')
+        candidate = dict(scholar_id='A', document_id='d', unit_id='u', text='First.第二段。',
+                         source_spans=[[0,6],[10,14]])
+        for stage, filename, field in [('boundary','passage_partition','candidate_id'),
+                                       ('paragraph','paragraph_options','option_id'),
+                                       ('sentence','sentence_candidates','candidate_id')]:
+            with self.subTest(stage=stage):
+                write_rows(self.engine / (filename+'.jsonl'), [dict(candidate, **{field:'x'})])
+                target = dict(candidate_id='x', text=candidate['text'])
+                if stage == 'sentence':
+                    group = dict(candidate_id='block', segments=[dict(candidate_id=None, text=' '),target])
+                elif stage == 'boundary':
+                    group = dict(candidate_id='x', head='First.', tail='第二段。')
+                else:
+                    group = target
+                job = dict(stage=stage, packet=dict(groups=[group]))
+                source = self.store.review_source(cfg,self.engine,job,'x')
+                self.assertEqual(source, dict(text=self.chapter['text'], unit_id='u', unit_title='Chapter',
+                                              source_spans=candidate['source_spans']))
+                with self.assertRaises(KeyError):
+                    self.store.review_source(cfg,self.engine,job,'outside')
+                with self.assertRaises(ValueError):
+                    self.store.review_source(dict(cfg,author='B'),self.engine,job,'x')
+                write_rows(self.engine / (filename+'.jsonl'), [dict(candidate, source_spans=[[0,4]], **{field:'x'})])
+                with self.assertRaisesRegex(ValueError,'coordinates'):
+                    self.store.review_source(cfg,self.engine,job,'x')
+        with self.assertRaises(KeyError):
+            self.store.review_source(dict(cfg,kind='tasks'),self.engine,job,'x')
+
+    def test_boundary_packet_reads_complete_assigned_text_in_packet_order(self):
+        middle = '🙂保留原文中间这一句。'
+        first, last = '首' * 1000, '尾' * 900
+        long_text = first + '\n' + middle + '\n' + last
+        chapter = dict(self.chapter, text='短篇。\r\n\r\n' + long_text)
+        ds = self.store.upload(json.dumps(chapter).encode(), 'book.jsonl')
+        cfg = dict(kind='corpus', author='A', dataset_id=ds['id'])
+        base = dict(scholar_id='A', document_id='d', unit_id='u')
+        short = dict(base, candidate_id='short', text='短篇。', source_spans=[[0,3]])
+        large = dict(base, candidate_id='large', text=long_text, source_spans=[[7,len(chapter['text'])]])
+        groups = [dict(candidate_id='large', head=first, tail=last),
+                  dict(candidate_id='short', head='短篇。', tail='短篇。')]
+        job = dict(stage='boundary', packet=dict(groups=groups))
+        partition = self.engine/'passage_partition.jsonl'
+        write_rows(partition, [short, dict(short, candidate_id='not-offered'), large])
+        self.assertEqual(self.store.review_passages(cfg,self.engine,job), {'items': [
+            dict(candidate_id='large', text=long_text), dict(candidate_id='short', text='短篇。')]})
+        with self.assertRaises(KeyError):
+            self.store.review_passages(cfg,self.engine,dict(job,stage='paragraph'))
+        with self.assertRaises(KeyError):
+            self.store.review_passages(dict(cfg,kind='tasks'),self.engine,job)
+        with self.assertRaises(ValueError):
+            self.store.review_passages(dict(cfg,author='B'),self.engine,job)
+        write_rows(partition, [short, dict(large, text=long_text.replace(middle, 'X'))])
+        with self.assertRaisesRegex(ValueError,'coordinates'):
+            self.store.review_passages(cfg,self.engine,job)
+        write_rows(partition, [short])
+        with self.assertRaises(KeyError):
+            self.store.review_passages(cfg,self.engine,job)
+
     def test_pool_export_search_and_scoped_source(self):
         ds = self.store.upload(self.raw, 'two-authors.jsonl')
         cfg = dict(kind='corpus', mode='pools', author='A', dataset_id=ds['id'])

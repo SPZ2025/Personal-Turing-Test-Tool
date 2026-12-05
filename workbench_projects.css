@@ -1,0 +1,165 @@
+/* The project cover is part of the local workspace. Reading and action order
+   stay the same when the layout collapses or the photograph is unavailable. */
+.project-hero {
+  --hero-ink: #fbf6e9;
+  --hero-muted: #d4dbcf;
+  --hero-action: #ffac82;
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  align-items:stretch;
+  gap:clamp(1rem,2.8vw,3.25rem);
+  margin-block:0 1.5rem;
+  padding:clamp(1.35rem,3.3vw,3.35rem);
+  border:1px solid #273a34;
+  border-radius:1rem;
+  background:#1b2925;
+  color:var(--hero-ink);
+  box-shadow:0 8px 28px #24332b12;
+}
+.project-hero-copy {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:.8rem;
+  min-width:0;
+}
+.project-hero .project-title {
+  margin:0;
+  color:var(--hero-ink);
+  font:500 clamp(2.1rem,3.9vw,4.25rem)/1.12 var(--serif);
+  letter-spacing:-.035em;
+}
+:lang(zh) .project-hero .project-title {
+  font-weight:570;
+  line-height:1.23;
+  letter-spacing:.02em;
+}
+.project-hero .hero-meta,
+.project-hero .hero-label {color:var(--hero-muted);font-size:.87rem}
+.project-hero .hero-meta {overflow-wrap:anywhere}
+.project-hero .hero-label {
+  display:flex;
+  align-items:center;
+  gap:.55rem;
+  margin-bottom:.25rem;
+  font-weight:620;
+}
+.hero-label::before {content:"";width:1.65rem;height:2px;background:var(--hero-action)}
+.project-hero .hero-state {
+  margin:.35rem 0 0;
+  color:#fff4dd;
+  font:620 clamp(1.04rem,1.45vw,1.3rem)/1.5 var(--sans);
+}
+.project-hero .hero-description {max-width:52ch;color:var(--hero-muted);font-size:.94rem;line-height:1.65}
+.project-hero .hero-description:empty,
+.project-hero .actions:empty {display:none}
+.project-hero .hero-error {
+  max-height:7em;
+  overflow:auto;
+  white-space:pre-wrap;
+  color:#ffd1b8;
+}
+.project-hero .actions {margin-top:.3rem}
+.project-hero :is(button,.button) {font-size:.93rem;line-height:1.4;border-color:#718279;color:#f4f2e7;background:transparent}
+.project-hero :is(.button,button:enabled):hover {background:#324339;color:white;border-color:#a5b2a6}
+.project-hero :is(button,.button).primary {
+  min-height:2.85rem;
+  padding-inline:1.2rem;
+  color:#301f17;
+  background:var(--hero-action);
+  border-color:var(--hero-action);
+  font-weight:700;
+}
+.project-hero :is(button,.button).primary::after {
+  content:"";
+  width:.46em;
+  height:.46em;
+  margin-inline-start:.35rem;
+  border-block-start:1.6px solid;
+  border-inline-end:1.6px solid;
+  transform:rotate(45deg);
+}
+.project-hero :is(.button,button:enabled).primary:hover {color:#25190f;background:#ffc19b;border-color:#ffc19b}
+.project-hero .notice {max-width:100%;color:var(--hero-ink)}
+.project-hero :focus-visible {outline:3px solid #9ce9ee;outline-offset:3px}
+.project-folio {
+  position:relative;
+  display:grid;
+  place-items:center;
+  min-width:0;
+  min-height:clamp(12.8rem,16vw,18rem);
+  isolation:isolate;
+  padding:1.35rem clamp(.9rem,2.1vw,2.5rem);
+  overflow:hidden;
+  border-radius:.65rem;
+  background:#3b493e;
+}
+.folio-photo {
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:linear-gradient(100deg,#11262120,#17241b05 60%,#1f231c36),url("/library-desk.webp") center / cover no-repeat;
+}
+.folio-sheet {
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:baseline;
+  gap:.55rem .6rem;
+  width:100%;
+  transform:rotate(-.8deg);
+  padding:clamp(.8rem,1.5vw,1.4rem);
+  background:#f5edd8;
+  color:#302b21;
+  box-shadow:3px 5px 0 #dcd3b9,6px 9px 0 #b7b19c,0 11px 22px #14191052;
+}
+.folio-caption {
+  grid-column:1/-1;
+  padding-bottom:.35rem;
+  border-bottom:1px solid #b2ab93;
+  color:#5c5440;
+  font:600 .73rem/1.4 var(--sans);
+}
+.folio-quote {
+  grid-column:1/-1;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  color:#302b21;
+  font:500 clamp(.97rem,1.3vw,1.23rem)/1.65 var(--serif);
+}
+.folio-citation {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.78rem;color:#605443}
+.folio-read {color:#554229;white-space:nowrap;font-size:.8rem;font-weight:650;text-decoration-color:#a49272}
+.folio-sheet .folio-read:focus-visible {outline-color:#126375}
+.project-shelf h2,.onboarding-path h2 {font:600 1.5rem/1.35 var(--serif)}
+.project-shelf h2 {margin-bottom:.8rem}
+.onboarding-path {padding:.65rem 0}
+.onboarding-path .workflow-strip {margin:.9rem 0;border:0;padding:0}
+.package-pending {padding-block:.35rem;font:500 .94rem/1.4 var(--sans);color:var(--muted)}
+@media (prefers-reduced-motion:no-preference) {
+  .folio-sheet {transition:transform 190ms ease-out}
+  .project-folio:focus-within .folio-sheet {transform:translateY(-3px) rotate(0)}
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .project-folio:hover .folio-sheet {transform:translateY(-3px) rotate(0)}
+}
+@media (min-width:801px) and (max-width:1040px) {
+  .project-hero {grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:1.15rem;padding:1.4rem}
+}
+@media (max-width:680px) {
+  .project-hero {grid-template-columns:minmax(0,1fr);padding:1.2rem;gap:1rem;border-radius:.7rem}
+  .project-hero .project-title {font-size:clamp(1.85rem,6vw,2.65rem)}
+  .project-hero-copy {gap:.5rem}
+  .project-folio {min-height:0;max-height:12rem;padding:.8rem 1.35rem}
+  .project-folio:has(>.folio-photo:only-child){min-height:7rem}
+  .folio-sheet {max-width:33rem;padding:.7rem .95rem;gap:.35rem}
+  .folio-quote {-webkit-line-clamp:2}
+}
+@media (forced-colors:active) {
+  .folio-sheet,.project-hero,.folio-read {border:1px solid CanvasText}
+  .hero-label::before {background:CanvasText}
+}

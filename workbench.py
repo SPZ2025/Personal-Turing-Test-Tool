@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 64 * 1024 * 1024
 MAX_JSON = 8 * 1024 * 1024
 ASSETS = {'/': ('workbench.html','text/html'), '/workbench_ui.js': ('workbench_ui.js','text/javascript'),
+          '/workbench_projects.css': ('workbench_projects.css','text/css'),
+          '/workbench_review.css': ('workbench_review.css','text/css'),
           '/library-desk.webp': ('docs/images/library-desk.webp','image/webp'),
           '/examples/upload/chapter-01.zh.txt': ('examples/upload/chapter-01.zh.txt','text/plain'),
           '/examples/upload/chapter-01.en.txt': ('examples/upload/chapter-01.en.txt','text/plain'),
@@ -188,6 +190,11 @@ def make_handler(app, provider=None):
                     return self.send_data(row,201,location=prefix+'datasets/'+row['id'])
             if method=='GET' and len(s)==2 and s[0]=='datasets':
                 return self.send_data(app.store.dataset(s[1]))
+            if method=='GET' and len(s)==3 and s[0]=='datasets' and s[2]=='excerpt':
+                author=param('author', '')
+                if not author.strip():
+                    raise ValueError('An author is required for a project excerpt.')
+                return self.send_data(app.store.excerpt(s[1],author))
             if method=='GET' and len(s) in (3,4) and s[0]=='datasets' and s[2]=='units':
                 if len(s)==4:
                     return self.send_data(app.store.unit(s[1],s[3]))
@@ -234,6 +241,23 @@ def make_handler(app, provider=None):
                 return self.send_data({'items':app.pending(rid)})
             if len(tail)>=2 and tail[0]=='jobs':
                 jid=tail[1]
+                if tail[2:] in (['source'],['passages']) and method=='GET':
+                    cid=param('candidate_id','') if tail[2]=='source' else None
+                    if cid=='':
+                        raise ValueError('A candidate ID is required.')
+                    with app.lock(rid):
+                        cfg=app.get(rid)['config']
+                        if cfg['kind']!='corpus':
+                            raise KeyError('Source lookup is available for corpus reviews only')
+                        job=next((j for j in app.pending(rid) if j['id']==jid),None)
+                        if job is None:
+                            raise KeyError('Unknown pending job')
+                        engine=app.folder(rid)/'engine'
+                        if tail[2]=='passages':
+                            data=app.store.review_passages(cfg,engine,job)
+                        else:
+                            data=app.store.review_source(cfg,engine,job,cid)
+                    return self.send_data(data)
                 if len(tail)==2 and method=='GET':
                     job=next((j for j in app.pending(rid) if j['id']==jid),None)
                     if job is None:

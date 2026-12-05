@@ -182,6 +182,28 @@ class WorkbenchHTTPTests(TestCase):
             self.assertEqual(set(bundle.namelist()),{'sampling_report.json','training_reserve.jsonl'})
             self.assertEqual(bundle.read('training_reserve.jsonl'),CHAPTER_BYTES)
 
+    def test_only_pending_boundary_jobs_offer_a_complete_passage_list(self):
+        corpus = self.corpus_request('reviewed')
+        rows = [dict(row, scholar_id=corpus['author'], document_id='d1') for row in POOL_ROWS]
+        def seed_boundary(config, engine_dir, source, model):
+            engine_dir.mkdir()
+            (engine_dir/'passage_partition.jsonl').write_text(
+                ''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+            return 'waiting_review'
+        job = dict(id='B1', stage='boundary', packet={'groups': [
+            dict(candidate_id=row['candidate_id'], head=row['text'][:1], tail=row['text'][-1:])
+            for row in reversed(rows)]})
+        with patch.object(service.engine, 'drive', side_effect=seed_boundary):
+            run = self.api('POST', '/runs', corpus, status=202)
+            path = '/runs/' + run['id']
+            self.await_status(path, 'waiting_review')
+        endpoint = path+'/jobs/B1/passages'
+        with patch.object(service.engine,'jobs',return_value=[job]):
+            self.assertEqual(self.api('GET',endpoint), {'items': [
+                {k:row[k] for k in ('candidate_id','text')} for row in reversed(rows)]})
+        with patch.object(service.engine,'jobs',return_value=[]):
+            self.check_error('GET',endpoint,404,'not_found')
+
     def test_project_preview_cannot_be_downloaded_as_a_reviewed_delivery(self):
         with patch('workbench_service.engine.drive', side_effect=make_pool_outputs):
             run = self.api('POST', '/runs', self.corpus_request('pools'), status=202)
@@ -250,6 +272,19 @@ class WorkbenchHTTPTests(TestCase):
         self.assertEqual(error['error']['code'], 'method_not_allowed')
         self.check_error('POST', '/runs', 422, 'invalid_input', body=b'{"kind":"a","kind":"b"}',
                          headers={'Content-Type': 'application/json'})
+
+    def test_cover_excerpt_scopes_author_and_preserves_the_source_opening(self):
+        body = '𠀀河岸 ' * 80
+        other = dict(CHAPTER, scholar_id='作者 乙', document_id='d2', unit_id='b',
+                     text='# A heading\r\n\r\n' + body + '\r\n\r\n## Next\r\nLater.')
+        raw = CHAPTER_BYTES + json.dumps(other).encode() + b'\n'
+        dataset = self.api('POST','/datasets',raw,headers=NDJSON,status=201)
+        path = '/datasets/' + dataset['id'] + '/excerpt'
+        sample = self.api('GET',path + '?author=' + quote('作者 乙'))
+        self.assertEqual(sample['excerpt'],body[:220])
+        self.assertEqual((sample['unit_id'],sample['unit_offset'],sample['truncated']),('b',1,True))
+        self.check_error('GET',path,422,'invalid_input')
+        self.check_error('GET',path + '?author=absent',404,'not_found')
 
     def test_local_origin_and_service_discovery(self):
         origin = 'http://127.0.0.1:' + str(self.server.server_port)
@@ -354,6 +389,7 @@ class WorkbenchHTTPTests(TestCase):
         jobs = path + '/jobs'
         endpoint = jobs + '/' + job['id']
         self.assertEqual(self.api('GET', endpoint), job)
+        self.check_error('GET', endpoint + '/passages', 404, 'not_found')
         claim = dict(owner='fixture-reviewer', ttl_seconds=60)
         self.check_error('POST', endpoint + '/execute', 409, 'model_service_unconfigured')
         lease = self.api('POST', endpoint + '/claim', claim)

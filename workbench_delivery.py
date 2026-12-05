@@ -5,10 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from source_utils import restore, source_excerpt
+from source_utils import source_excerpt
 from task_stage import check_row as check_fiction_row
 from tools.argument_aware.pipeline import validate_task as validate_academic_task
-from workbench_store import CORPUS_KINDS, _encoded, _inside, _json, _rows, _task_items
+from workbench_store import CORPUS_KINDS, _encoded, _inside, _json, _rows, _task_items, verify_source_spans
 
 
 CORPUS_FILES = ('verification.json', 'sampling_report.json', 'protocol.json', 'chapters.jsonl',
@@ -96,18 +96,6 @@ def _write_rows(archive, name, rows):
             stream.write((_encoded(row) + '\n').encode('utf-8'))
 
 
-def _check_spans(source, spans, expected):
-    require(isinstance(spans, list) and spans, 'Missing source coordinates')
-    end = 0
-    for pair in spans:
-        require(isinstance(pair, list) and len(pair) == 2 and all(type(v) is int for v in pair),
-                'Invalid source span')
-        start, stop = pair
-        require(end <= start < stop <= len(source), 'Unordered or out-of-range source span')
-        end = stop
-    require(restore(source, spans) == expected and expected.strip(), 'Source coordinates do not match the text')
-
-
 def _read_corpus(engine, units, expected):
     targets = {}
     occupied = defaultdict(list)
@@ -122,12 +110,12 @@ def _read_corpus(engine, units, expected):
                     'Corpus item does not belong to the original author and chapter')
             require(isinstance(sid, str) and sid and sid not in ids, 'Duplicate or missing sample ID')
             ids.add(sid)
-            _check_spans(unit['text'], row['source_spans'], row['text'])
+            verify_source_spans(unit['text'], row['source_spans'], row['text'])
             occupied[uid].extend(row['source_spans'])
             if kind in ('paragraphs', 'sentences'):
                 field = 'context' if kind == 'paragraphs' else 'paragraph'
                 spans = row[field+'_source_spans']
-                _check_spans(unit['text'], spans, row[field])
+                verify_source_spans(unit['text'], spans, row[field])
                 require(source_excerpt(row[field], spans, row['source_spans']) == row['text'],
                         'Target is outside its recorded context')
     return targets, occupied

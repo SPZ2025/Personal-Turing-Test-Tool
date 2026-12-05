@@ -67,6 +67,8 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 | 构建写作任务 | 从总览点「为全部篇幅构题」。学术篇幅先分析论证，小说先分析场景，再构题、审核并按需修订。待办可以用接入的模型或外部答卷完成。 | 所有篇幅处理完才可交付。无法形成合格任务的篇幅仍留在篇幅文件里。没有入选篇幅时跳过这一阶段。 |
 | 核对与下载 | 在项目总览核对篇幅、段落、句子、任务及训练留用整章五项数量，点「下载项目成果包」。 | 解压后先读 `manifest.json`，再用 `task_index.jsonl` 核对题面与篇幅。 |
 
+手动审核时，一组有多条候选就可以在「跳至本组材料」选择条目，点「定位」跳到该条标题。每条篇幅默认展示完整正文。要核对切口，展开「查看前后文」。要看整章，点「在全章中定位」，读完点「返回本条」继续填写判断和依据。整组填完后点「提交本组判断」。
+
 需要查一条句子的出处时，从项目进入材料阅读页，展开「在全章中定位」。这里的个人标记和备注供回看使用，最终包依据逐项审核的结果生成。只想查看切分效果时可选「仅预览候选」。之后可以用同一份原文创建正式项目并开始审核。[成果包文件对照](README.md#成果包内容)
 
 ## 按作者分配规模与训练原文
@@ -93,6 +95,9 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 | 查看待办、读取单项、限时领取 | `GET /runs/{id}/jobs` · `GET /runs/{id}/jobs/{job}` · `POST /runs/{id}/jobs/{job}/claim` |
 | 提交结果、调用已配置模型 | `PUT /runs/{id}/jobs/{job}` · `POST /runs/{id}/jobs/{job}/execute` |
 | 分页或单条查看结果 | `GET /runs/{id}/results/{kind}` · `GET /runs/{id}/results/{kind}/{item_id}` |
+| 在待审核候选的原章定位 | `GET /runs/{id}/jobs/{job}/source?candidate_id=…` |
+| 阅读当前篇幅审核组的完整候选正文 | `GET /runs/{id}/jobs/{job}/passages` |
+| 读取所选作者的首章摘录 | `GET /datasets/{id}/excerpt?author=…` |
 | 查阅标注、保存单条结论 | `GET /runs/{id}/annotations` · `PUT /runs/{id}/annotations/{kind}/{item_id}` |
 | 取材配额与训练留量统计 | `GET /runs/{id}/sampling` |
 | 配置本机服务会话的模型 | `GET /model-connection` · `PUT /model-connection` · `DELETE /model-connection` |
@@ -125,7 +130,7 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 
 ## 可选模型服务
 
-在审核页填写服务商提供的地址，或启动时传入 `--endpoint URL --model MODEL_NAME`，密钥可通过 `--key-env YOUR_KEY_VARIABLE` 读取。例如，基础地址 `https://provider.example/models/v1` 会补成 `https://provider.example/models/v1/chat/completions`。如果服务商给出了完整的 Chat Completions 路径，可以直接填入。
+在审核页选择「使用模型」，打开「设置审核与构题模型」并填写服务商提供的地址。也可以在启动时传入 `--endpoint URL --model MODEL_NAME`，通过 `--key-env YOUR_KEY_VARIABLE` 读取密钥。例如，基础地址 `https://provider.example/models/v1` 会补成 `https://provider.example/models/v1/chat/completions`。如果服务商给出了完整的 Chat Completions 路径，可以直接填入。
 
 在页面上保存远程 HTTP 地址时，需要勾选明文传输确认。通过 `PUT /api/v1/model-connection` 配置时，在该次请求中使用 JSON 布尔值 `"allow_remote_http": true`。使用 HTTPS 或本机回环地址时可省略该字段。「保存连接」只保存本次会话的设置。点击「用模型执行当前环节」才会把该组材料发送到模型服务，并在需要时携带密钥。手工审核和外部答卷也可以直接提交。
 

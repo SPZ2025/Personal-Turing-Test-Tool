@@ -52,7 +52,7 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 ![The project home page offers a three-chapter sample and an entry point for importing your own source text.](docs/images/library-en.png)
 
-1. **Create a project.** Under **My projects**, select **Try a sample** to load three chapters in the interface language. Check the author, genre and instruction language, then choose **Create project**. To use a book of your own, start with **Import text**.
+1. **Create a project.** On your first visit to **My projects**, choose **Try a sample** to load three chapters in the interface language. If you already have projects, choose **Import text** and then **Use a sample text**. Check the author, genre and instruction language, then choose **Create project**. To work with your own book, select your files on the import page.
 2. **Review the materials.** The project overview shows the current stage and the next action. Choose **Review materials** when the candidates are ready. Read each group in context and submit your decisions, or run the group with a connected model. [What to look for](#reviewed-extraction)
 3. **Create writing tasks.** Return to the same project and choose **Create tasks for all passages**. Complete the analysis, construction and review steps using a connected model or responses prepared from the issued instructions. Every approved task links back to its source passage. [Connect a model](#connect-a-model)
 4. **Download the project ZIP.** Check the final counts, then choose **Download project ZIP**. If no passages qualified, the project can be downloaded with empty passage and task files. The archive includes the actual paragraph and sentence results and the remaining source text.
@@ -85,15 +85,19 @@ A project first uses local E5 to prepare passage candidates. When the overview s
 
 | Stage | What you see and decide |
 |---|---|
-| Passage | Read the opening, ending and surrounding text. Can the reader tell what the opening refers to? Does the ending cut off a necessary condition, list or exchange? Keep or exclude the passage. |
+| Passage | Read the full candidate passage. If a boundary is unclear, expand the surrounding text or locate the passage in its chapter. Can the opening reference be resolved within the passage? Does the ending cut off a necessary condition, list or exchange? Choose whether to keep it. |
 | Paragraph | In material still available after passage selection, read the candidate and its neighbors. Can you understand its subject and main point? Each unused parent passage can contribute at most one paragraph. |
 | Sentence | Read the full source paragraph and the marked candidates from its interior. Keep a sentence that adds a specific claim, explanation, example or action, or choose **None of these candidates qualifies**. Each source paragraph contributes at most one sentence. |
 
-**Review by hand.** Mark each passage or paragraph **Keep** or **Exclude**, or select the qualifying sentences. Give a brief reason and click **Submit this group**. The workbench advances to the next batch or stage. You can do all three stages by hand without an API key.
+**Review a group by hand**
 
-![Read the passage ending, choose whether to keep or exclude the candidate, and enter the reason for the decision.](docs/images/boundary-en.png)
+1. **Find the candidate.** When a group has several items, pick one under **Jump to item** and click **Locate**. The page scrolls to that candidate’s heading. For a single item, scroll straight to the text.
+2. **Read it in context.** Each passage opens in full. Expand **Read surrounding context** to see the text immediately before and after it. For a wider view, choose **Locate in full chapter**, then **Back to this item** to continue with your draft decision.
+3. **Submit the group.** Mark each passage or paragraph **Keep** or **Exclude**. For sentences, select the ones that qualify or choose **None of these candidates qualifies**. Give a reason for each decision. The **Decisions filled in** counter tracks your progress. When every item is filled in, choose **Submit this group**.
 
-You can also review each batch with your own language model, or import a completed response under **Advanced · External review response**. [Connect a model](#connect-a-model)
+![Manual passage review. The item selector and Locate button sit above the candidate text and the form for recording a decision and its reason.](docs/images/boundary-en.png)
+
+On the same page, choose **Use model** and run the current step to send the group to your model, or choose **External response** to import an independent reviewer’s answer. Switching methods keeps the decisions and reasons you have typed on the page. [Connect a model](#connect-a-model)
 
 Return to **My projects** to continue after a break. Decisions submitted during corpus review determine which materials go into the ZIP. You can later add personal flags and reading notes without changing the project’s output.
 
@@ -105,7 +109,7 @@ Once corpus review is complete, the project overview offers to create writing ta
 
 ## Connect a model
 
-To have a model review candidates or create writing tasks, open **Review and writing model settings** on the review or writing-task page. The local E5 model handles segmentation and token counts. You can review materials yourself and import externally prepared responses without configuring a service.
+To have a model review candidates or create writing tasks, choose **Use model** on the review or writing-task page, then open **Review and writing model settings**. The local E5 model handles segmentation and token counts. Manual reviews and external responses can proceed without a model connection.
 
 1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
 2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.

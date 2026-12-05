@@ -67,6 +67,8 @@ A project uses one author’s chapters from a single input dataset. Use the proj
 | Create writing tasks | Choose **Create tasks for all passages**. Scholarly projects begin with an argument map and fiction projects with a scene map. Complete construction, review and any revisions through a connected model or external responses. | When all inputs have been processed, approved tasks enter the package. Passages that yield no approved task remain in the passage file. Projects with zero accepted passages skip this stage. |
 | Check and download | Check the counts for passages, paragraphs, sentences, tasks and training chapters in the project overview. Choose **Download project ZIP**. | After unzipping, read `manifest.json` for totals and `task_index.jsonl` to match tasks to passages. |
 
+When a group contains several candidates, choose one under **Jump to item** and click **Locate** to go to its heading. Each passage opens in full. Choose **Read surrounding context** to check its boundaries or **Locate in full chapter** to see it in the source. Choose **Back to this item** to finish recording your decision and reason. When the group is complete, choose **Submit this group**.
+
 To inspect a sentence, open the materials reader from the project and expand **Locate in full chapter**. Personal flags and reading notes help you return to specific items. The package uses the decisions submitted during review. To explore candidate pools, use **Preview candidates only**. To produce an experiment dataset from these sources, start a reviewed project. [Project ZIP contents](README.en.md#inside-the-project-zip)
 
 ## Author quotas and the training reserve
@@ -114,6 +116,9 @@ Read `stage` from `GET /runs/{id}/delivery` to decide what to do next.
 | Start or reuse the writing-task run for the project | POST runs/{id}/delivery/tasks |
 | Verify the package before a browser download and get error details | POST runs/{id}/delivery/prepare |
 | Final project ZIP | GET runs/{id}/delivery/download |
+| Source of a candidate in the current corpus review | `GET /runs/{id}/jobs/{job}/source?candidate_id=…` |
+| Full text of each candidate in a pending passage review batch | `GET /runs/{id}/jobs/{job}/passages` |
+| Opening excerpt for the selected author | `GET /datasets/{id}/excerpt?author=…` |
 
 Scripts that consume individual engine runs can still fetch `GET /runs/{id}/download` or request `selection=accepted` or `selection=training` for a subset. Use `/delivery/download` for the complete project package.
 
@@ -121,7 +126,7 @@ Run states are queued, running, waiting_review, completed, failed and interrupte
 
 ## Optional model service
 
-Enter the provider’s address on the review page, or pass `--endpoint URL --model MODEL_NAME` at startup with an optional `--key-env YOUR_KEY_VARIABLE`. For example, the base URL `https://provider.example/models/v1` expands to `https://provider.example/models/v1/chat/completions`. A full Chat Completions URL can be entered directly.
+On the review page, select **Use model**, open the model settings and enter your provider’s address. You can also pass `--endpoint URL --model MODEL_NAME` at startup with an optional `--key-env YOUR_KEY_VARIABLE`. For example, the base URL `https://provider.example/models/v1` expands to `https://provider.example/models/v1/chat/completions`. A full Chat Completions URL can be entered directly.
 
 To save a remote HTTP address in the browser, confirm that the access key and job contents may travel without encryption. REST clients do this by including the JSON boolean `"allow_remote_http": true` in that `PUT /api/v1/model-connection` request. HTTPS and loopback addresses can omit the field. Saving the settings keeps them in memory. **Run this step with the model** sends the current batch to the provider, with the key if configured. Human reviewers and external tools can also submit a response directly.
 

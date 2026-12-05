@@ -8,7 +8,7 @@ from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from input_data import validate_input
+from input_data import markdown_sections, validate_input
 from source_utils import restore
 from task_stage import digest as fiction_digest
 from tools.argument_aware.pipeline import digest as academic_digest
@@ -42,6 +42,34 @@ def _rows(path):
 
 def _encoded(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def verify_source_spans(source, spans, expected):
+    """Validate ordered Unicode offsets before using them for display or delivery."""
+    if not isinstance(spans, list) or not spans:
+        raise ValueError('Missing source coordinates')
+    end = 0
+    for pair in spans:
+        if not isinstance(pair, list) or len(pair) != 2 or not all(type(v) is int for v in pair):
+            raise ValueError('Invalid source span')
+        start, stop = pair
+        if not end <= start < stop <= len(source):
+            raise ValueError('Unordered or out-of-range source span')
+        end = stop
+    if restore(source, spans) != expected or not expected.strip():
+        raise ValueError('Source coordinates do not match the text')
+
+
+def _verify_review_record(author, unit, record, choice, stage):
+    text = record['text']
+    if stage == 'boundary':
+        matches = text.startswith(choice['head']) and text.endswith(choice['tail'])
+    else:
+        matches = text == choice['text']
+    if (not matches or unit['scholar_id'] != author
+            or any(unit[k] != record[k] for k in ('scholar_id', 'document_id'))):
+        raise ValueError('Candidate differs from its assigned source')
+    verify_source_spans(unit['text'], record['source_spans'], text)
 
 
 class Store:
@@ -89,6 +117,16 @@ class Store:
                    if re.fullmatch('[0-9a-f]{32}', p.name) and p.is_dir())
         return sorted(entries, key=lambda item: item['created_at'], reverse=True)
 
+    def excerpt(self, did, author):
+        """Preview the opening of the author's first chapter, in source order."""
+        for offset, row in enumerate(_rows(self.source(did))):
+            if row['scholar_id'] == author:
+                start, end, _ = next(markdown_sections(row['text']))
+                body = row['text'][start:end].strip()
+                return {key: row[key] for key in ('scholar_id', 'document_title', 'unit_id', 'unit_title')} | {
+                    'unit_offset': offset, 'excerpt': body[:220], 'truncated': len(body) > 220}
+        raise KeyError('No chapter for this author')
+
     def units(self, did, query, offset, limit):
         query = query.casefold().strip()
         total, items = 0, []
@@ -106,6 +144,55 @@ class Store:
             if row['unit_id'] == uid:
                 return row
         raise KeyError('Unknown source chapter')
+
+    def review_passages(self, config, engine, job):
+        """Read just this boundary packet's targets, in the order shown to the reviewer."""
+        if config['kind'] != 'corpus' or job['stage'] != 'boundary':
+            raise KeyError('Full passages are available for corpus boundary reviews only')
+        groups = job['packet']['groups']
+        choices = {g['candidate_id']: g for g in groups}
+        if len(choices) != len(groups):
+            raise ValueError('Duplicate candidate in boundary packet')
+        by_unit, texts = {}, {}
+        for row in _rows(_inside(engine, 'passage_partition.jsonl')):
+            cid = row['candidate_id']
+            if cid in choices:
+                if cid in texts:
+                    raise ValueError('Duplicate passage candidate')
+                by_unit.setdefault(row['unit_id'], []).append(row)
+                texts[cid] = row['text']
+        if texts.keys() != choices.keys():
+            raise KeyError('Candidate source record is unavailable')
+        for unit in _rows(self.source(config['dataset_id'])):
+            for record in by_unit.pop(unit['unit_id'], []):
+                choice = choices[record['candidate_id']]
+                _verify_review_record(config['author'], unit, record, choice, 'boundary')
+            if not by_unit:
+                break
+        if by_unit:
+            raise KeyError('Unknown source chapter')
+        return {'items': [{'candidate_id': cid, 'text': texts[cid]} for cid in choices]}
+
+    def review_source(self, config, engine, job, candidate_id):
+        """Resolve only a target carried by this corpus review packet."""
+        stage = job['stage']
+        files = {'boundary': ('passage_partition.jsonl', 'candidate_id'),
+                 'paragraph': ('paragraph_options.jsonl', 'option_id'),
+                 'sentence': ('sentence_candidates.jsonl', 'candidate_id')}
+        if config['kind'] != 'corpus' or stage not in files:
+            raise KeyError('Source lookup is available for corpus reviews only')
+        groups = job['packet']['groups']
+        choices = (s for g in groups for s in g['segments']) if stage == 'sentence' else iter(groups)
+        choice = next((r for r in choices if r['candidate_id'] == candidate_id), None)
+        if choice is None:
+            raise KeyError('Candidate is not in this review')
+        filename, id_field = files[stage]
+        record = next((r for r in _rows(_inside(engine, filename)) if r[id_field] == candidate_id), None)
+        if record is None:
+            raise KeyError('Candidate source record is unavailable')
+        unit = self.unit(config['dataset_id'], record['unit_id'])
+        _verify_review_record(config['author'], unit, record, choice, stage)
+        return {k: unit[k] for k in ('unit_id','unit_title','text')} | {'source_spans': record['source_spans']}
 
 
 def _corpus_subdir(config):
