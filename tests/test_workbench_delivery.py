@@ -189,6 +189,25 @@ class DeliveryTests(unittest.TestCase):
             self.app.delivery_zip(pid)
         self.assertEqual(archive.read_bytes(), original)
 
+    def test_task_with_a_matching_digest_still_has_to_meet_the_genre_schema(self):
+        for genre in ('fiction', 'academic'):
+            with self.subTest(genre=genre):
+                pid, cid = create_sample(self.app, genre)
+                engine = self.app.folder(cid) / 'engine'
+                invalid_task = {'schema_version': 'incomplete'}
+                if genre == 'fiction':
+                    rows(engine / 'tasks.jsonl', [invalid_task])
+                    links = read(engine / 'task_index.json')
+                    links[0]['task_sha256'] = fiction_digest(invalid_task)
+                    save(engine / 'task_index.json', links)
+                else:
+                    rows(engine / 'outputs/tasks.jsonl', [invalid_task])
+                    link = read(engine / 'private/task_index.jsonl')
+                    rows(engine / 'private/task_index.jsonl', [dict(link, task_sha256=academic_digest(invalid_task))])
+                with self.assertRaises(ApiError) as failure:
+                    self.app.delivery_zip(pid)
+                self.assertEqual(failure.exception.code, 'delivery_artifacts_incomplete')
+
     def test_preview_missing_files_and_partial_task_retries(self):
         pid, partial = create_sample(self.app, passage_count=2)
         child = self.app.get(partial)

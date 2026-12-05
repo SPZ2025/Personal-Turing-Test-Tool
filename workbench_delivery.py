@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from source_utils import restore, source_excerpt
+from task_stage import check_row as check_fiction_row
+from tools.argument_aware.pipeline import validate_task as validate_academic_task
 from workbench_store import CORPUS_KINDS, _encoded, _inside, _json, _rows, _task_items
 
 
@@ -195,7 +197,14 @@ def _tasks(child, engine, passages, expected):
     for item in _task_items(cfg, engine, 'tasks'):
         binding = item['binding']
         passage_id = inputs[item['id']]
-        tasks.append(item['record'])
+        task = item['record']
+        if fiction:
+            fields = {k:v for k,v in task.items() if k != 'schema_version'}
+            require(task.get('schema_version') == 'apt_fiction_task_v1' and
+                    check_fiction_row('task', dict(task=fields)), 'Invalid fiction task schema')
+        else:
+            validate_academic_task(task)
+        tasks.append(task)
         index.append(dict(task_line=len(tasks), task_id=item['id'], passage_id=passage_id,
                           unit_id=by_passage[passage_id]['unit_id'], task_sha256=binding['task_sha256'],
                           source_sha256=binding['source_sha256']))
@@ -225,7 +234,7 @@ def write_archive(folder, parent, child, source, state):
     target, receipt = (_inside(folder, name) for name in ('project.zip','project-cache.json'))
     # A cache is local to this workspace. After a restart both the produced ZIP
     # and its immutable engine inputs must still be the same files.
-    key = dict(version=1, corpus=parent['id'], child=state['task_run_id'], inputs=stamps(inputs))
+    key = dict(version=2, corpus=parent['id'], child=state['task_run_id'], inputs=stamps(inputs))
     if target.is_file() and receipt.is_file():
         try:
             cached = _json(receipt)

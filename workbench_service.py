@@ -357,6 +357,8 @@ class Workbench:
                 state['stage'] = 'ready'
                 counts['tasks'] = self.cached_delivery_stat(child, delivery.TASK_FILES[cfg['genre']],
                                                              lambda folder: delivery.task_count(child, folder))
+                if counts['tasks'] > counts['passages']:
+                    raise ValueError('Approved task count exceeds parent passage count')
             return state
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise ApiError(409, 'delivery_artifacts_incomplete',
@@ -381,8 +383,8 @@ class Workbench:
                 raise ApiError(409, 'delivery_not_ready', 'Finish corpus review and writing tasks before downloading the project.')
             parent = self.get(pid)
             child = self.get(state['task_run_id']) if state['task_run_id'] else None
-            source = self.store.source(parent['config']['dataset_id'])
             try:
+                source = self.store.source(parent['config']['dataset_id'])
                 return delivery.write_archive(self.folder(pid), parent, child, source, state)
             except (OSError, ValueError, TypeError, KeyError) as error:
                 raise ApiError(409, 'delivery_artifacts_incomplete',
