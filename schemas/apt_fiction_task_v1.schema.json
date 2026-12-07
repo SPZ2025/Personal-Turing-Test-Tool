@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "APT fiction scene task v1",
+  "description": "Omit all references to writing style, tone or imitation across the five task fields. 五个题面字段均不得提及文风、指定叙述语气或要求仿写。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -38,6 +39,7 @@
     },
     "writing_constraints": {
       "type": "string",
+      "description": "Specify approximate length and scene boundaries. Optionally name the language, including Classical or vernacular Chinese. 给出近似篇幅和场景边界，可注明文言文、白话文等成文语言。",
       "pattern": "\\S"
     }
   }

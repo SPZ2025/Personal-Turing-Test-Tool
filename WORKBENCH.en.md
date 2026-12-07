@@ -73,12 +73,16 @@ To inspect a sentence, open the materials reader from the project and expand **L
 
 ## Author quotas and the training reserve
 
+In fiction mode, an author's stories and nonfiction prose can share a JSONL input. Optionally add `"literary_form": "fiction"` to a story record and `"literary_form": "prose"` to an essay. Both count toward the same author quotas. Among windows with comparable capacity, the sampler favors fiction. Eligible fiction passages take priority, followed by prose. Paragraphs, sentences and training chapters use the same criteria for both forms. Unmarked records remain eligible, and the tool does not infer the form from the title. Prose-only inputs work too.
+
 Count the E5 body-text tokens of the selected author in this input. Each 500,000 tokens targets 40 passages, 60 paragraphs and 80 sentences. Round each proportional target to the nearest integer (ties up), attempting at least one of each for a nonempty short input. Extraction favors consecutive whole chapters of one work. For multi-chapter inputs, the extraction budget is half the tokens. A single input chapter can be used in full. Eligibility and overlap rules still apply; the report lists any shortfall. Quick extraction returns three independent pools. Reviewed extraction allocates passages first, then paragraphs and sentences.
 
 The final ZIP includes two views of the remaining material. They can contain the same text, so keep their units separate when reporting totals.
 
 - **Remaining stretches of text** are stored in `remaining_text.jsonl`. For each chapter the workbench subtracts the source spans of accepted passages, paragraphs and sentences, and retains the remaining continuous stretches that contain non-whitespace text. Some of this text may have appeared as background during review.
-- **Whole chapters reserved for training** are stored in `training_reserve.jsonl`. These come from outside the extraction window. Within the author’s input, the workbench checks normalized exact duplicates against exposed targets, context and other reserved chapters. This can leave less than half of the input available. A single-chapter project can have zero reserved chapters. Check for cross-author or cross-edition duplication separately when combining datasets.
+- **Whole chapters reserved for training** are stored in `training_reserve.jsonl`. Only chapters outside the window qualify. A chapter containing an exported target or its full context is excluded at any length. The workbench also excludes outside chapters copied in full inside a sampled chapter and keeps one copy of identical reserve chapters.
+
+Other paragraphs in the window and incidental review excerpts need at least 15 letters or numbers, including Chinese characters, to count as evidence. A lone quotation mark, an ellipsis or a short reply cannot disqualify an entire chapter on its own. Matching is exact after Unicode NFKC normalization, case folding and whitespace removal. Punctuation counts toward the match but not the length threshold. These rules affect only the reserve. Source files and selected samples stay intact. A single-chapter project can have zero reserved chapters. Check for cross-author or cross-edition duplication separately when combining datasets.
 
 ## API
 

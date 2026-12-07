@@ -106,6 +106,23 @@ def verify_protocol(run):
     assert hashlib.sha256(TOKENIZER.read_bytes()).hexdigest() == protocol['tokenizer_sha256'], 'Tokenizer changed.'
     checksums = protocol['code_sha256'].copy()
     migration = None
+    if 'sampling.py' in checksums and checksums['sampling.py'] not in code_file_hashes(ROOT / 'sampling.py'):
+        # Both audited upgrades preserve the frozen window and decisions. Mixed
+        # literary forms only affect plans made for a new input. Match release
+        # pairs and keep all other checks, including the retired reader, intact.
+        migration = read(ROOT / 'tools/corpus_compatibility.json')
+        retired = 'chapter_structure.py' in checksums
+        releases = [migration['reserve_v2']] if retired else [migration['reserve_v2'], migration['mixed_literature']]
+        known = any(checksums['sampling.py'] in prior['previous_samplers']
+                    and checksums.get('pipeline.py') in (migration['chapter_reader_cleanup']['previous_runners']
+                                                         if retired else prior['previous_runners'])
+                    for prior in releases)
+        if (known
+                and migration['sampling_sha256'] in code_file_hashes(ROOT / 'sampling.py')
+                and migration['chapter_reader_cleanup']['current_runner'] in code_file_hashes(ROOT / 'pipeline.py')):
+            checksums.pop('sampling.py')
+            if not retired:
+                checksums.pop('pipeline.py')
     if 'chapter_structure.py' in checksums:
         # The public runner imported this module but never called it. Older
         # checkpoints may omit it only for an explicitly approved runner.
@@ -238,7 +255,8 @@ def prepare(run, author, genre='academic', prompt_language=None, *, density=True
         raise ValueError('Unknown author')
     if protocol is None:
         settings = prompt_settings(genre, prompt_language or 'zh')
-        scheme = sampling.plan(sys.modules[__name__], chapters, mode, sentence_cap) if density else None
+        preferred = sampling.literary_priority(registry, genre)
+        scheme = sampling.plan(sys.modules[__name__], chapters, mode, sentence_cap, preferred=preferred) if density else None
         run.mkdir(parents=True)
         protocol = {'author': author, 'policy': POLICY, **settings,
             'source_path': str(input_data.SOURCE_FILE), 'source_sha256': hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest(),
@@ -441,14 +459,14 @@ def select_passages(run):
     reviews = stage_results(run, 'boundary')
     ps = rows(run / 'passage_partition.jsonl')
     assert set(reviews) == {p['candidate_id'] for p in ps}
+    plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
     approved = [p for p in ps if reviews[p['candidate_id']]['decision'] == 'keep']
     chosen = []
-    for candidate in approved:
+    for candidate in sampling.passage_order(approved, plan):
         if not any(conflicts(candidate, previous) for previous in chosen):
             chosen.append(candidate)
     duplicates = len(approved) - len(chosen)
     unique_ids = {p['candidate_id'] for p in chosen}
-    plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
     if plan:
         chosen = chosen[:plan['targets']['passages']]
     selected = [{**p, 'sample_id': p['candidate_id'], 'boundary_review': reviews[p['candidate_id']],
@@ -467,7 +485,8 @@ def select_passages(run):
                          for row in chapter_contexts(run, ps))
     write_rows(run / 'remaining_passages.jsonl', remaining)
     write(run / 'passage_selection.json', {'N': len(ps), 'K': len(approved),
-          'selection_policy': 'keep_unique_in_source_order', 'selected': len(chosen), 'remaining': len(remaining),
+          'selection_policy': ('fiction_first_then_source_order' if (plan or {}).get('preferred_passage_units')
+                               else 'keep_unique_in_source_order'), 'selected': len(chosen), 'remaining': len(remaining),
           'duplicates': duplicates, 'over_quota': len(approved)-duplicates-len(chosen), 'decisions': dict(Counter(r['decision'] for r in reviews.values()))})
     print(read(run / 'passage_selection.json'))
 
@@ -596,6 +615,8 @@ def export_pools(run):
              'sentences': prepare_sentence_candidates(run, independent=True)}
     plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
     for name, records in pools.items():
+        if name == 'passages':
+            records = sampling.passage_order(records, plan)
         retained = records if name == 'paragraphs' else nonconflicting(records)
         if plan:
             limit = plan['targets'][name]

@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from functools import partial
@@ -10,6 +11,24 @@ from prompt_templates import LANGUAGES, template
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = {'scene_premise', 'dramatic_pressure', 'narrative_progression', 'perspective', 'writing_constraints'}
+# Catch explicit directions that an auditor may overlook. The auditor handles
+# implicit style cues and distinguishes a character's actions from instructions.
+STYLE_DIRECTION = re.compile(
+    r'文风|语言风格|行文风格|叙述风格|写作风格|笔调|叙述语气|行文节奏|仿写|模仿.{0,14}(?:作者|风格|笔法|口吻)'
+    r'|(?:语言|文字|文笔|行文|措辞|用词|写出)(?:要|应|须|保持|力求|宜|尽量|要求|为|偏|[：: ])*'
+    r'(?:古雅|典雅|凝练|诙谐|幽默|俏皮|简练|含蓄|质朴|细腻|克制|华丽|冷峻|简洁|朴素|平实|生动)'
+    r'|(?:多用|少用|采用|避免|使用)(?:长句|短句|排比|比喻|拟人|倒装句)'
+    r'|(?:行文|文字|语言|表述|叙述|文笔|写作|整体|全文|全篇|叙事)(?:的)?(?:风格|腔调|句式|用词|修辞|措辞|笔法)'
+    r'|(?:风格|笔法|用词|句式|文体|语调)(?:不作要求|任意|不限|自由|自选|不拘)'
+    r'|(?:用|采用|保持|要求|以)(?:一种|较为|较)?(?:古雅|典雅|凝练|诙谐|幽默|口语化|含蓄|质朴|细腻|克制|华丽|冷峻|简洁|朴素|平实|生动)'
+    r'(?:、\w{2,4})?的?(?:语言|文字|文笔|笔法|措辞|语调|文体|表达方式|叙述方式)'
+    r'|(?:全篇|全文|通篇|行文|写作时|叙述时)(?:采用|要|须|应|以|用|尽量|保持|避免|多|少)*(?:长句|短句|排比|比喻|拟人|倒装|反讽|讽刺|夸张|幽默|诙谐)'
+    r'|(?:用|以|采用)[^，。；\n]{1,14}的(?:口吻|语气)(?:写|叙|描)'
+    r'|\b(?:writing style|prose style|narrative style|stylistic|in the style of|any style|narrative tone)\b'
+    r'|\b(?:write|compose|narrate|use|adopt)\s+(?:in\s+)?(?:a\s+)?(?:\w+\s+){0,3}(?:prose|wording|literary voice|sentence structure)\b'
+    r'|\b(?:use|adopt|maintain|favor|write in|narrate in|narrate with)\s+(?:\w+\s+){0,4}'
+    r'(?:tone|style|diction|short sentences|long sentences|humou?r)\b',
+    re.IGNORECASE)
 OUTPUT_FORMAT = {
     'en': 'JSON object with input_hash copied from this job and results array, one entry per id.',
     'zh': '返回 JSON 对象，input_hash 照抄本任务的值，results 数组中每个 id 恰有一项。'
@@ -59,6 +78,7 @@ def init(source, run, limit, writing, prompt_language='zh'):
     run.mkdir(parents=True, exist_ok=False)
     save(run/'manifest.json', {'schema':'apt_fiction_task_v1','method':'source_cast_v1','records':records,
                                'write':writing,'prompt_language':prompt_language,'prompts':prompts,
+                               'language_policy':'language_only_v1',
                                'output_format':OUTPUT_FORMAT[prompt_language]})
     return advance(run)
 
@@ -106,6 +126,16 @@ def issue(run, label, stage, prompt, items, output_format=OUTPUT_FORMAT['en']):
     return {r['id']:r for r in rows}
 
 
+def style_feedback(task, language):
+    for field, value in task.items():
+        parts = value if isinstance(value, list) else [value]
+        if any(STYLE_DIRECTION.search(part) for part in parts):
+            if language == 'zh':
+                return f'请删除 {field} 中对语言风格的提示。可以保留成文语言、篇幅和场景事实。'
+            return f'Remove prose style guidance from {field}. The language, length and scene facts may stay.'
+    return ''
+
+
 def advance(run):
     config=load(run/'manifest.json')
     records=config['records']
@@ -134,7 +164,10 @@ def advance(run):
                      [{'id':i,'task':tasks[i]['task'],'source':sources[i]} for i in pending])
         if audits is None: return
         for i in pending:
-            if audits[i]['accept']:
+            feedback = ''
+            if config.get('language_policy') == 'language_only_v1':
+                feedback = style_feedback(tasks[i]['task'], config['prompt_language'])
+            if audits[i]['accept'] and not feedback:
                 accepted[i]=tasks[i]['task']
                 if config['write']:
                     reply = issue_job('04-write-' + i, 'write', prompts['write'],
@@ -142,7 +175,8 @@ def advance(run):
                     if reply is not None:
                         drafts[i] = reply[i]
             else:
-                notes[i]={'task':tasks[i]['task'],'reason':audits[i]['reason']}
+                reason = '' if audits[i]['accept'] else audits[i]['reason']
+                notes[i]={'task':tasks[i]['task'],'reason':' '.join(filter(None,(reason, feedback)))}
         pending=[i for i in pending if i not in accepted]
     failures.update({i:'review_required' for i in pending})
     ordered=[r for r in records if r['id'] in accepted]

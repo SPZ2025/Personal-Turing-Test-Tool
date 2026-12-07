@@ -21,7 +21,27 @@
       "f40a464f9e4f8a60da0384bc024f401c6acd31710c0c268d7ed4cc3256a71301"
     ]
   },
-  "sampling_sha256": "7d4d3f39592f215cf00e9cc6982758c0e6b14eb9435aaa05988bf9c583ebbc35",
+  "sampling_sha256": "d8797d23b39b169db625495e9fa7a1fefba5c41b3e93b75523650fc2c5393eb7",
+  "mixed_literature": {
+    "previous_runners": [
+      "6f2fdb37ca86cb5085ddb302fb3f3c25414c764210eca5e069baa6ee96447000",
+      "c1f595e027725fca9dcadecd65a226e5661b1403aaf8595a849222dd6f38442e"
+    ],
+    "previous_samplers": [
+      "afa4c965cad1ea18c23d10419d8fc1a2fc709b976001850eb79c97c040653438",
+      "736b5c0f91a6ef1c12c643d97a361cd62f4c7137d52a281f14650cdfb750a612"
+    ]
+  },
+  "reserve_v2": {
+    "previous_runners": [
+      "d39b6417ccbc2d7d69ce7603fc32e8c85ed1dab872668b3848bd10277bc8e95d",
+      "5484d3334cd4ac9fa054caa3c01bcd36e9df3296a7aac6ccd7495e0cf6a51666"
+    ],
+    "previous_samplers": [
+      "a45e2230a99b163f34521c99026ce860fd385ac551e9affde4a05aee94901862",
+      "7d4d3f39592f215cf00e9cc6982758c0e6b14eb9435aaa05988bf9c583ebbc35"
+    ]
+  },
   "chapter_reader_cleanup": {
     "previous_runners": [
       "01ee517b4331a092477c15de818814e75aad895390136d26f96228877ed40b8b",
@@ -31,6 +51,6 @@
       "8f58cba72acba2152ce95b9488923b406da550b7837130698a2867b07a586d23",
       "50be223250d66c3f1218fa5e92722e14e4710a983c327da654635c4695bc9915"
     ],
-    "current_runner": "d39b6417ccbc2d7d69ce7603fc32e8c85ed1dab872668b3848bd10277bc8e95d"
+    "current_runner": "3a9fea1922fdcaa5e8f2891eb99283332408b1affe6e0e0c82c282fc328a23b1"
   }
 }

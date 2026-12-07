@@ -8,6 +8,47 @@ import task_stage as t
 
 
 class FictionStageTests(TestCase):
+    def test_language_is_optional_but_style_is_returned_for_revision(self):
+        task = dict(scene_premise='客人登门', dramatic_pressure='主人不在', perspective='从客人的所见写起',
+                    writing_constraints='用文言文写约500字。', narrative_progression=['客人叩门', '门房低声答话'])
+        for text in ['用白话文写约800字。', '约500字。', 'Write 500 words in English.', '用文言文写约500字。',
+                     '客人用诙谐的语气回答，门房却没有笑。', '他压低声音催促同伴。']:
+            self.assertFalse(t.style_feedback(task | {'writing_constraints': text}, 'zh'))
+        for text in ['用古雅的笔调叙述。', '文风不限。', '可用动作和视线写出诙谐。', 'Use a restrained tone.',
+                     '用平实的语言写作。', '风格自选。', '全文采用短句。', 'Write in restrained prose.']:
+            self.assertIn('narrative_progression', t.style_feedback(
+                task | {'narrative_progression': ['客人叩门', text]}, 'en'))
+
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'passages.jsonl'
+            source.write_text(json.dumps({'sample_id':'p', 'text':'客人访友不遇。'}), encoding='utf-8')
+            for legacy in (False, True):
+                run = Path(folder) / str(legacy)
+                t.init(source, run, 1, True)
+                if legacy:
+                    manifest = t.load(run/'manifest.json')
+                    del manifest['language_policy']
+                    t.save(run/'manifest.json', manifest)
+
+                def submit(label, **answer):
+                    job = t.load(run / 'jobs' / (label + '.json'))
+                    t.save(Path(job['output_path']), {'input_hash': job['input_hash'],
+                                                      'results': [dict(id='F001', **answer)]})
+                    t.advance(run)
+
+                submit('01-map', eligible=True, map='访友不遇')
+                submit('02-task-1', task=task | {'writing_constraints': '语言古雅。'})
+                submit('03-audit-1', scores=[5]*4, accept=True, reason='已通过')
+                if not legacy:
+                    self.assertFalse((run/'jobs/04-write-F001.json').exists())
+                    revision = t.load(run/'jobs/02-task-2.json')['items'][0]
+                    self.assertIn('writing_constraints', revision['revision_request'])
+                    submit('02-task-2', task=task)
+                    submit('03-audit-2', scores=[5]*4, accept=True, reason='已通过')
+                expected = '语言古雅。' if legacy else task['writing_constraints']
+                writer = t.load(run/'jobs/04-write-F001.json')['items'][0]
+                self.assertEqual(writer['task']['writing_constraints'], expected)
+
     def test_blind_packets_and_audit_retry(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

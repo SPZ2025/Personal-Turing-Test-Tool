@@ -6,6 +6,8 @@ import unicodedata
 DENSITY = 'density-500k-v1'
 RATES = {'passages': 40, 'paragraphs': 60, 'sentences': 80}
 BASE_TOKENS = 500_000
+RESERVE_POLICY = 'whole-chapter-v2'
+BACKGROUND_MIN_ALNUM = 15
 
 
 def targets_for_tokens(total):
@@ -16,23 +18,27 @@ def targets_for_tokens(total):
             for kind, rate in RATES.items()}
 
 
-def _scope(weights, needs, budget):
+def _scope(weights, needs, budget, preferred=()):
     # Find the least expensive viable contiguous window; retain the best attainable
     # minimum category coverage if the budget cannot fund all three estimates.
     size = len(weights)
+    priority_need = min(needs[0], sum(w[3] for w in weights if w[1] in preferred))
     best = None
     for one_book in (True, False):
         left = 0
-        sums = [0] * 4
+        sums = [0] * 5
         def take(index, sign):
             for k, x in enumerate(weights[index][2:]):
                 sums[k] += sign * x
+            if weights[index][1] in preferred:
+                sums[4] += sign * weights[index][3]
         def rank():
-            cover = [min(1, value / target) for value, target in zip(sums[1:], needs)]
-            return (min(cover), sum(cover), one_book, -sums[0], -left)
+            cover = [min(1, value / target) for value, target in zip(sums[1:4], needs)]
+            fiction = min(1, sums[4] / priority_need) if priority_need else 1
+            return (min(cover), sum(cover), fiction, one_book, -sums[0], -left)
         for right in range(size):
             if one_book and right and weights[right][0] != weights[right-1][0]:
-                left, sums = right, [0] * 4
+                left, sums = right, [0] * 5
             take(right, 1)
             while left <= right and sums[0] > budget:
                 take(left, -1)
@@ -41,18 +47,18 @@ def _scope(weights, needs, budget):
                 score = rank()
                 if best is None or score > best[0]:
                     best = score, left, right
-                if score[0] < 1:
+                if score[0] < 1 or (score[2] < 1 and weights[left][1] in preferred and sums[0] < budget):
                     break
                 take(left, -1)
                 left += 1
-        if best and best[0][0] == 1:
+        if best and best[0][0] == best[0][2] == 1:
             break
     if best is None:
         return []
     return [weights[i][1] for i in range(best[1], best[2]+1)]
 
 
-def plan(engine, chapters, mode, sentence_cap=None):
+def plan(engine, chapters, mode, sentence_cap=None, *, preferred=()):
     weights = []
     for uid, group in groupby(chapters, key=lambda c: c['unit_id']):
         sections = list(group)
@@ -77,13 +83,38 @@ def plan(engine, chapters, mode, sentence_cap=None):
     needs = (max(1,2*p), max(1,2*f + (p if mode == 'reviewed' else 0)), max(1,2*s))
     single = len(weights) == 1
     budget = total if single else total // 2
-    active = _scope(weights, needs, budget)
+    active = _scope(weights, needs, budget, preferred)
     active_set = set(active)
-    return dict(policy=DENSITY, mode=mode, phase='planned',
+    result = dict(policy=DENSITY, mode=mode, phase='planned',
                 scope_method='compact_window_capacity_within_half_budget', single_chapter_exception=single,
                 tokens_per_unit={w[1]:w[2] for w in weights}, extraction_unit_ids=active, total_tokens=total,
                 extraction_tokens=sum(w[2] for w in weights if w[1] in active_set), extraction_budget_tokens=budget,
                 total_chapters=len(weights), extraction_chapters=len(active), targets=targets, sentence_cap=sentence_cap)
+    if preferred:
+        result['preferred_passage_units'] = [uid for uid in active if uid in preferred]
+    return result
+
+
+def literary_priority(registry, genre):
+    """Opt in per unit. Unmarked units still count and remain eligible at every stage."""
+    if genre != 'fiction':
+        return set()
+    preferred = set()
+    for uid, (_, unit) in registry.items():
+        form = unit.get('literary_form')
+        if form is not None and form not in ('fiction', 'prose'):
+            raise ValueError(f'Invalid literary_form for {uid}: expected fiction or prose')
+        if form == 'fiction':
+            preferred.add(uid)
+    return preferred if len(preferred) < len(registry) else set()
+
+
+def passage_order(candidates, scheme):
+    """Prefer fiction within an eligible mixed pool. Preserve source order within each tier."""
+    preferred = set((scheme or {}).get('preferred_passage_units', []))
+    if not preferred:
+        return candidates
+    return sorted(candidates, key=lambda row: row['unit_id'] not in preferred)
 
 
 def _key(text):
@@ -95,10 +126,14 @@ class ExposureIndex:
     def __init__(self, fragments):
         self.by_width = defaultdict(dict)
         for text in fragments:
-            key = _key(text)
-            if key:
-                width = min(16, len(key))
-                self.by_width[width].setdefault(key[:width], set()).add(key)
+            self.add(text)
+
+    def add(self, text, *, min_alnum=0):
+        key = _key(text)
+        if not key or (min_alnum and sum(c.isalnum() for c in key) < min_alnum):
+            return
+        width = min(16, len(key))
+        self.by_width[width].setdefault(key[:width], set()).add(key)
 
     def hits(self, text):
         for width, prefixes in self.by_width.items():
@@ -108,32 +143,34 @@ class ExposureIndex:
                     yield from (needle for needle in hits if text.startswith(needle, i))
 
 
-def finish(engine, run, mode, outputs, registry):
-    protocol = engine.read(run/'protocol.json') if (run/'protocol.json').exists() else {}
-    frozen = protocol.get('sampling')
-    if not frozen:
-        return
+def _background(engine, run, mode):
+    for chapter in engine.rows(run/'chapters.jsonl'):
+        text = chapter['text']
+        for a, b in engine.paragraphs(text):
+            yield text[a:b]
+    if mode == 'reviewed':
+        for path in (run/'jobs').glob('*/*.json'):
+            for group in engine.read(path)['groups']:
+                for field in ('head', 'tail', 'before', 'after', 'text'):
+                    if group.get(field):
+                        yield group[field]
+                for segment in group.get('segments', []):
+                    if segment.get('candidate_id'):
+                        yield segment['text']
+
+
+def partition_reserve(engine, run, mode, outputs, registry, frozen, *, prior_runs=()):
+    """Classify whole chapters without changing the frozen window or any selected samples."""
     active = set(frozen['extraction_unit_ids'])
-    def exposed():
-        for c in engine.rows(run/'chapters.jsonl'):
-            for a,b in engine.paragraphs(c['text']):
-                yield c['text'][a:b]
-        for kind in RATES:
-            for row in outputs[kind]:
-                for field in ('text','context','paragraph'):
-                    if row.get(field):
-                        yield row[field]
-        if mode == 'reviewed':
-            for path in (run/'jobs').glob('*/*.json'):
-                for g in engine.read(path)['groups']:
-                    for field in ('head','tail','before','after','text'):
-                        if g.get(field):
-                            yield g[field]
-                    for seg in g.get('segments',[]):
-                        if seg.get('candidate_id'):
-                            yield seg['text']
-    index = ExposureIndex(exposed())
-    kept, excluded = [], []
+    # Actual targets and their full exported contexts are protected at every length.
+    index = ExposureIndex(row[field] for kind in RATES for row in outputs[kind]
+                          for field in ('text', 'context', 'paragraph') if row.get(field))
+    # A stray quote or a common short line in the wider review material is not
+    # sufficient evidence that the entire held-out chapter leaked.
+    for folder in (run, *prior_runs):
+        for fragment in _background(engine, folder, mode):
+            index.add(fragment, min_alnum=BACKGROUND_MIN_ALNUM)
+    kept, excluded = [], {}
     weights = frozen['tokens_per_unit']
     # Also reject a shorter outside unit copied in its entirety inside an active unit.
     reserved = ExposureIndex(row['text'] for uid,(_,row) in registry.items() if uid in weights and uid not in active)
@@ -145,11 +182,25 @@ def finish(engine, run, mode, outputs, registry):
         if uid in active or uid not in weights:
             continue
         text = _key(row['text'])
-        if text in seen or text in embedded or next(index.hits(text), None) is not None:
-            excluded.append(uid)
+        if text in seen:
+            excluded[uid] = 'duplicate_reserve_unit'
+        elif text in embedded:
+            excluded[uid] = 'unit_in_extraction'
+        elif next(index.hits(text), None) is not None:
+            excluded[uid] = 'exposed_text'
         else:
             seen.add(text)
             kept.append(row)
+    return kept, excluded
+
+
+def finish(engine, run, mode, outputs, registry):
+    protocol = engine.read(run/'protocol.json') if (run/'protocol.json').exists() else {}
+    frozen = protocol.get('sampling')
+    if not frozen:
+        return
+    kept, excluded = partition_reserve(engine, run, mode, outputs, registry, frozen)
+    weights = frozen['tokens_per_unit']
     reserve_tokens = sum(weights[row['unit_id']] for row in kept)
     selected = {k:len(outputs[k]) for k in RATES}
     if any(selected[k] > frozen['targets'][k] for k in RATES):
@@ -162,8 +213,11 @@ def finish(engine, run, mode, outputs, registry):
               'reserve_tokens':reserve_tokens, 'reserve_chapters':len(kept),
               'reserve_share_actual':reserve_tokens / max(1,frozen['total_tokens']),
               'excluded_duplicate_tokens':excluded_tokens,'excluded_duplicate_chapters':len(excluded),
-              'excluded_unit_ids':excluded,
-              'isolation':'whole input units outside the window; same-author normalized exact exposed-text and reserve-unit deduplication'}
+              'excluded_unit_ids':list(excluded), 'excluded_reasons':excluded,
+              'reserve_policy':RESERVE_POLICY, 'background_min_alnum':BACKGROUND_MIN_ALNUM,
+              'isolation':'Whole chapters outside the window, deduplicated within each author. '
+                          'All targets, full output contexts and whole units are checked regardless of length. '
+                          'Only incidental background fragments have a minimum alphanumeric length.'}
     # CLI users can also inspect independent pools after completing a reviewed run.
     dest = run/'pools' if mode=='pools' and frozen['mode']=='reviewed' else run
     engine.write_rows(dest/'training_reserve.jsonl', kept)

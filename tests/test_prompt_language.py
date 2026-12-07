@@ -65,6 +65,27 @@ class PromptLanguageTests(TestCase):
             with self.assertRaisesRegex(AssertionError, 'Unknown chapter reader'):
                 p.verify_protocol(run)
 
+    def test_reserve_upgrade_only_accepts_known_code_and_preserves_checkpoint(self):
+        prior = p.read(p.ROOT / 'tools/corpus_compatibility.json')['reserve_v2']
+        run = self.root / 'reserve-upgrade'
+        checksum = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        protocol = p.prompt_settings('fiction', 'zh')
+        protocol.update(policy=p.POLICY, source_sha256=checksum, tokenizer_sha256=checksum,
+                        sampling={'mode': 'reviewed', 'extraction_unit_ids': ['u1']})
+        with patch.object(p.input_data, 'SOURCE_FILE', self.source), patch.object(p, 'TOKENIZER', self.source):
+            for runner in prior['previous_runners']:
+                for sampler in prior['previous_samplers']:
+                    hashes = {'pipeline.py': runner, 'sampling.py': sampler}
+                    protocol['code_sha256'] = hashes
+                    p.write(run / 'protocol.json', protocol)
+                    self.assertEqual(p.verify_protocol(run), protocol)
+                    self.assertEqual(p.read(run / 'protocol.json'), protocol)
+            for name in ('pipeline.py', 'sampling.py', 'input_data.py'):
+                protocol['code_sha256'] = hashes | {name: 'unknown'}
+                p.write(run / 'protocol.json', protocol)
+                with self.assertRaisesRegex(AssertionError, 'Code changed'):
+                    p.verify_protocol(run)
+
     def test_code_hashes_allow_checkout_line_endings_only(self):
         file = self.root / 'module.py'
         file.write_bytes(b'number = 1\r\n')
