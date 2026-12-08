@@ -1,8 +1,8 @@
 # Personal Turing Test Corpus Workbench
 
-Turn an author’s scholarly writing or fiction into a dataset for completion and writing experiments. Import chapters, review passages, paragraphs and sentences in context, then create writing tasks from the accepted passages. Download **one project ZIP** containing the materials, their sources, the remaining text and whole chapters held back for training. The workbench runs locally and opens in your browser.
+Turn an author’s scholarly writing, fiction or personal essays into a dataset for completion and writing experiments. Import chapters, review passages, paragraphs and sentences in context, then create writing tasks from the accepted passages. Download **one project ZIP** containing the materials, their sources, the remaining text and whole chapters held back for training. The workbench runs locally and opens in your browser.
 
-[Quick start](#quick-start) · [Download the workbench](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Inside the project ZIP](#inside-the-project-zip) · [Reviewed extraction](#reviewed-extraction) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
+[Quick start](#quick-start) · [Download the workbench](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Inside the project ZIP](#inside-the-project-zip) · [Reviewed extraction](#reviewed-extraction) · [Writing tasks](#writing-tasks) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
 
 ![Project overview showing progress, counts for each type of material and the available next action.](docs/images/project-en.png)
 
@@ -75,7 +75,7 @@ Under **Import text → Choose files**, choose or drop chapters from one work by
 
 ![The second chapter, The missing returns, is selected for a preview alongside the work title and author.](docs/images/import-en.png)
 
-Check the author and choose **Academic and argumentative** or **Fiction and narrative**, then choose **Create project**. If you just want to examine candidates, the advanced **Preview candidates only** option produces three independent lists. Use a reviewed project to make the final ZIP.
+Check the author. Choose **Academic and argumentative** to preserve a line of reasoning. Choose **Fiction and narrative** for scenes, character actions or an observer’s experiences in a personal essay. Select **Create project**. The advanced **Preview candidates only** option produces three independent lists. Use a reviewed project to make the final ZIP.
 
 For every 500,000 source tokens by an author, the workbench targets 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The source and the review decisions determine the final counts. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
 
@@ -101,7 +101,14 @@ On the same page, choose **Use model** and run the current step to send the grou
 
 Return to **My projects** to continue after a break. Decisions submitted during corpus review determine which materials go into the ZIP. You can later add personal flags and reading notes without changing the project’s output.
 
-Once corpus review is complete, the project overview offers to create writing tasks for all accepted passages. Only approved tasks enter the ZIP. [Academic writing tasks](tools/argument_aware/README.en.md) · [Fiction writing tasks](fiction_method.en.md)
+## Writing tasks
+
+If any passages were accepted, select **Create tasks for all passages** on the project overview. Each passage enters task generation. Only approved tasks go into the ZIP. The examples show every field the writer receives.
+
+| Project genre | What the task preserves | Complete example |
+| --- | --- | --- |
+| Academic and argumentative | The central question and the relationships behind it. The writer chooses the evidence and conclusion. | [Measuring the impact of Sunday opening hours](tools/argument_aware/README.en.md) |
+| Fiction and narrative | Characters, actions and who knows what. The writer supplies the dialogue and description. | [A letter at the landing](fiction_method.en.md) |
 
 ![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
 
@@ -113,7 +120,7 @@ To have a model review candidates or create writing tasks, choose **Use model** 
 
 1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
 2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.
-3. **Run a batch.** Choose **Run this step with the model** to send the current job to the endpoint and validate the response. Repeat when the next batch is ready. [Troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
+3. **Choose how much to run.** **Run this step with the model** sends the current job. During task generation, **Run remaining writing steps** sends successive jobs, including revisions, while the page stays open. Select **Pause after this step** to stop. [Troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
 
 ![Entering a remote HTTP base URL reveals the full request path and an explicit plain-text transmission checkbox.](docs/images/model-en.png)
 
@@ -143,5 +150,5 @@ Reviewed extraction checks both source positions and wording to exclude targets 
 |---|---|
 | Import a collection, review results or identify chapters held back for training | [Workbench user guide](WORKBENCH.en.md) |
 | See how passages are split and targets are checked for overlap | [Selection methods and flowchart](METHODS.en.md) · [How we designed the method](#how-we-select-examples-from-a-book) |
-| Create writing tasks from accepted passages | [Scholarly writing](tools/argument_aware/README.en.md) · [Fiction](fiction_method.en.md) |
+| Create tasks, inspect prompts and compare blind drafts | [Writing tasks](#writing-tasks) · [Tools guide](tools/README.en.md) |
 | Reproduce an extraction or call the workbench from another program | [Command-line examples](METHODS.en.md#command-line-reproduction) · [REST API](WORKBENCH.en.md#api) |

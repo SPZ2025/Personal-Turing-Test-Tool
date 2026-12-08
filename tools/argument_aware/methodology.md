@@ -1,9 +1,8 @@
-# APT-Bench 长文本 Task 逆向生成方法规范（Argument-Aware v1.1）
+# 学术写作任务的设计与审核
 
-> **用途**：作为独立 GPT 项目的实施规范，从学术 Fragment 批量构造、审核并保存结构化 Task。  
-> **范围**：只做 Task 生成，不包括执行 Task、生成学术文本、模型微调或新一轮实验。  
-> **输入**为学术论述篇幅。程序记录 token 数，分析者对各长度使用相同的资格标准，检查能否从原文识别中心问题和论证关系。
-> **输出**：审核通过的 `apt_task_v1_1` JSON，及单独保存的内部审计记录。
+[使用指南与完整例题](README.md) · [题面格式](schemas/apt_task_v1_1.schema.json) · [中文提示词](prompts/zh/) · [English guide](README.en.md)
+
+从一篇学术论述出发，构造一道可以独立作答的写作题。下面说明如何识别论证、控制题面透露的信息，以及如何决定通过、修订或转交人工复核。题面采用 `apt_task_v1_1` 格式，原文、论证图和评分单独保存。
 
 ## 1. 目标与原则
 
@@ -29,7 +28,7 @@ Source Fragment
                     └─ 仍不通过 → needs_human_review
 ```
 
-默认使用三次独立 GPT 调用，分别分析、构造和审核。只有审核未通过时才追加修订调用。Argument Mining 是**借鉴的分析思想**，不是要求训练或部署专用模型。
+一篇符合条件的材料依次交给三个独立会话进行分析、构题和审核。只有审核要求修订时才追加处理。论证分析直接使用现有模型，无需训练专用模型。
 
 ## 2. 学术依据与适用边界
 
@@ -49,7 +48,7 @@ Source Fragment
 输入为单个 Fragment 的正文及受控内部标识。项目应：
 
 - 冻结源文本，记录 `fragment_id`、文本哈希、tokenizer、token 数；
-- 用原项目资格规则判断文本是否可独立分析；乱码、明显截断、无可恢复中心问题者进入人工复核或不合格集合；
+- 各长度使用同一资格标准。检查正文是否可读、是否明显截断、能否从原文识别中心问题和论证关系。无法确认时交给人工复核，明确不合格的篇幅停止处理。
 - 不把作者、作品标题、引文出处、内部 ID 写入最终 Task；
 - 不将其他来源文本或当前作者其他作品混入本条样本上下文；
 - 对历史性的歧视性、优生学或未经证实的主张，以**作者的主张**分析其论证角色，不转化为事实前提。
@@ -283,7 +282,7 @@ Schema 仅验证结构和类型。**不能仅因为 JSON 合法就认为任务�
 
 ## 7. Prompt 3：独立审核、冗余检测与修订
 
-审核 GPT 可接收**原文 + 候选 Task**；必须与 Prompt 2 独立执行，不依赖任务构造模型的自评。
+审核者只接收原文和候选题面，在独立会话中评分。
 
 ### 审核维度（各 1–5 分）
 
@@ -297,7 +296,7 @@ Schema 仅验证结构和类型。**不能仅因为 JSON 合法就认为任务�
 
 原则：**一般主题重合不自动构成泄漏**；只有暴露不应预先提供的原文特有答案、独特论证或身份信息时才属于实质风险。泄漏风险不能被其他高分抵消。
 
-建议各维度至少 4/5 且没有明确高风险泄漏才能批准；这属于工程默认门槛，而不是实验验证的最优参数。
+通过审核要求五项各达到 **4/5**，审核者明确批准，无高风险泄漏，且没有待修项。
 
 ### Prompt 3（可复制）
 
@@ -347,36 +346,32 @@ Return only:
 1. 若返回 `revise`，将 Task 和精确修订要求交给修订调用，**优先压缩重复内容和过细主线**。
 2. 若审核指出内部 Argument Map 本身错误，退回 Prompt 1 重做，不能只通过换词掩盖错误。
 3. 修订后执行**完整复审**，而不是仅检查上次失败的字段。
-4. 建议最多两轮自动修订；仍不通过则标记 `needs_human_review`。不得静默批准或伪造结果。
+4. 最多自动修订两轮。仍未通过则标记 `needs_human_review`，保留审核理由。
 5. 最终通过 Schema 校验和独立审核，才能写入 `tasks.jsonl`。
 
-## 8. 数据落盘与运行复现
+## 8. 运行目录与复现
 
-建议最小文件结构：
+命令行运行目录中，交给写作者的题面与供审核者追溯的材料分开保存。工作台下载的 ZIP 使用[面向读者的统一索引](../../README.md#成果包内容)。
 
 ```text
-project/
-├── prompts/
-│   ├── argument_map.md
-│   ├── task_construction.md
-│   └── task_audit.md
-├── schemas/
-│   └── apt_task_v1_1.schema.json
-├── outputs/
-│   ├── tasks.jsonl
+academic-tasks/
+├── outputs/tasks.jsonl
+├── private/
+│   ├── sources.jsonl
+│   ├── task_index.jsonl
 │   ├── argument_maps.jsonl
 │   ├── audit.jsonl
+│   ├── receipts/
 │   └── failed.jsonl
-└── manifest.json
+├── protocol/
+├── manifest.json
+└── progress.json
 ```
 
-- **`tasks.jsonl`**：每行一个**纯 Task JSON**，严格遵循最终 Schema；不添加 `fragment_id`、作者、原文或审核字段。
-- **`argument_maps.jsonl`**：内部分析记录，可能含原文独特论据，必须与最终 Task 隔离。
-- **`audit.jsonl`**：`fragment_id`、对应任务哈希、评分、审核决定、修订轮次及原因。
-- **`failed.jsonl`**：输入不合格、无法解析、审核无法通过等记录。
-- **`manifest.json`**：语料哈希、提示词与 Schema 版本、tokenizer、模型、运行配置、时间戳和计数。
-
-通过单独的内部映射文件，把 `fragment_id` 关联到 `tasks.jsonl` 的行号或 Task 哈希。避免因过滤失败项造成行号错位。若项目已有稳定 TaskSpec 或 JSONL 接口，应设计明确迁移层，不要静默覆盖旧字段。
+- **题面与来源**　`outputs/tasks.jsonl` 每行一题。用 `private/task_index.jsonl` 的 `task_line` 和 `fragment_id` 关联题面与 `private/sources.jsonl`，原始篇幅编号保存在来源记录的 `provenance` 中。
+- **分析与审核**　`private/argument_maps.jsonl` 与 `private/audit.jsonl` 保存各轮分析和审核结果。有效提交的回执记录执行者、模型与阶段信息。
+- **排查问题**　`progress.json` 给出每篇的当前状态。`private/failed.jsonl` 还包括曾经无效的答卷事件，同一篇幅可能出现多次。应按当前状态统计未通过篇幅。
+- **复现**　`manifest.json` 记录输入、分词器及协议文件指纹。`protocol/` 存放本次运行使用的代码、方法、格式和提示词。继续既有运行时保留这些文件。
 
 ### 推荐伪代码
 
@@ -386,14 +381,14 @@ for fragment in source_fragments:
         record_failure(fragment, "ineligible")
         continue
 
-    arg_map = call_gpt(prompt_1, fragment.text)
+    arg_map = analyze(fragment.text)
     validate_argument_map(arg_map)
 
-    task = call_gpt(prompt_2, arg_map)
+    task = construct(arg_map)
     validate_task_schema(task)
 
     for attempt in range(MAX_REVISIONS + 1):
-        review = call_gpt(prompt_3, fragment.text, task)
+        review = audit(fragment.text, task)
 
         if approved(review) and validate_task_schema(task):
             save_task(task)
@@ -405,12 +400,15 @@ for fragment in source_fragments:
             break
 
         if argument_map_is_wrong(review):
-            arg_map = redo_argument_analysis(fragment)
-
-        task = revise_task(task, review, arg_map)
+            arg_map = analyze(fragment.text, correction=review.revision_request)
+            validate_argument_map(arg_map)
+            task = construct(arg_map)
+        else:
+            task = revise_task(task, review.revision_request, arg_map)
+        validate_task_schema(task)
 ```
 
-实现时必须隔离各调用的上下文，避免 Prompt 2 隐性继承原文全文、作者身份或未经筛选的详细 Argument Map 以外内容；格式错误可单独修复，但不能通过“格式修复”静默改变任务语义。
+各阶段使用独立会话。构题会话只接收论证图，审核会话只接收原文与题面。格式错误可以修复后重新提交，涉及题意的改动须重新审核。
 
 ## 9. 验收标准与失败处理
 
@@ -427,13 +425,8 @@ for fragment in source_fragments:
 
 **完成标准**：Fragment 资格合格；内部分析可信；最终 `apt_task_v1_1` 结构合法；抽象主线清晰且非提纲；字段不重复；任务自足、结论开放、无明显源文特有内容泄漏；独立审核批准；审计可追踪。
 
-## 10. 最终实施决议
+## 10. 交付前检查
 
-1. 使用 **Argument Map → Answer-neutral Abstraction → Independent Audit** 三阶段流程。
-2. Argument Mining 用于**内部结构理解**，同时兼顾篇章功能；不必训练专用模型。
-3. 最终 Schema 使用**五个实质字段 + 一个版本字段**，`argumentative_throughline` 为核心。
-4. **不恢复 `reasoning_requirements`**；额外加强 `field_nonredundancy` 审核。
-5. 只生产 Task 数据，不执行 Task，也不引入额外生成实验。
-6. 先遵循现有语料 eligibility、tokenizer、权限与复现要求；对于冲突采取明确版本迁移而非静默覆盖。
+抽出一条题面，先单独阅读，确认写作者知道要回答什么、仍有独立选择论据的余地。再用索引找到原文，核对中心问题与论证关系。最后确认题面中没有作者身份、原文证据组合或审核记录。
 
-本方案是具有相关学术依据的、当前可直接实施的项目方法规范。它不宣称那些论文验证了本项目的具体 Schema，也不宣称当前小样本 Pilot 已经证明全领域有效。
+[返回使用指南](README.md) · [查看当前审核提示词](prompts/zh/audit.md)

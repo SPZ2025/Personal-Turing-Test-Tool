@@ -1,7 +1,14 @@
-# 篇幅切分工具的来源
+# 篇幅切分如何选择边界
 
-工作台使用 `segmentation_project/` 切分篇幅。它调用随项目提供的 `segmentation_split_toll` 中的 E5 后端，从使用者选择的本地模型目录加载模型。[工作台切分入口](segmentation_project/segmenter.py) · [E5 后端](segmentation_split_toll/backend.py)
+[工具指南](README.md) · [取材与审核](../METHODS.md#取材与审核) · [输入格式](../WORKBENCH.md#要准备什么文件)
 
-`segmentation_split_toll/` 中的五个文件取自上游的同一提交，包括 `__init__.py`、`algorithm.py`、`backend.py`、`segmenter.py` 和 `profile.json`。[上游源码与固定提交](https://github.com/SPZ2025/segmentation_split_toll/tree/7318947431d30add87122b95fa79bc7cd149b15d)
+假设一章里有两个带 Markdown 标题的小节，正文分别为 750 和 1,600 个 E5 tokens。第一节可以整节送审。第二节需要在节内寻找切口，切出的两篇可以一长一短。程序会考虑段落能否自然接续，也会核对每篇的长度。
 
-要了解工作台如何依据章内结构、目标长度和语义变化选择切口，请阅读当前的选取方法。篇幅长度常量和切口评分各有对应的实现。[取材与审核](../METHODS.md#取材与审核) · [篇幅长度](../source_utils.py) · [切口评分](segmentation_project/algorithm.py)
+| 想核对的问题 | 去哪里看 |
+| --- | --- |
+| 为什么切口落在小节边界？ | [输入解析](../input_data.py)先识别 Markdown 标题并建立正文区间。普通正文中的“第二节”按文字处理。 |
+| 为什么有时会在同一段里切开？ | [候选边界](segmentation_project/segmenter.py)优先考虑自然段。仅凭段界无法满足长度限制时，再补充安全的句界。 |
+| 多个切口都可行时怎样选？ | [本地 E5](segmentation_split_toll/backend.py)计算向量。[切分算法](segmentation_project/algorithm.py)比较切口两侧的语义变化，再用动态规划选择整组切口。 |
+| 候选为何没有入选？ | [篇幅长度](../source_utils.py)和[篇幅审核提示词](../prompts/cascade_boundary.md)分别约束长度与边界质量。通过审核后还要核对重复和配额。 |
+
+要验证一个切口，先用 `unit_id` 找回原章，再按 `source_spans` 依次取出文字。每个区间包含起点、不含终点。拼接后的结果应与篇幅的 `text` 完全一致。[查看还原示例](../METHODS.md#输出文件与原文坐标)
