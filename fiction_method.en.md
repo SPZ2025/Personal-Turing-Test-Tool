@@ -32,7 +32,7 @@ This short scene was written for the example. A-Xiu hides the letter and her fat
 | `perspective` | Whose thoughts the narrator can enter and what remains unknown | Can we be certain the father saw through the gesture? |
 | `writing_constraints` | Approximate length, stopping point and optional language | Which action should end the passage? |
 
-**The task may name a language.** “Write about 500 characters in Classical Chinese” sets a language and a length. “She lowers her voice” describes a character's action. Omit instructions about tone, diction, sentence length or imitating an author from all five fields, including comments like “any style is fine.” If the language is unspecified, the blind writer follows the language of the task.
+**The task may name a language.** “Write about 500 characters in Classical Chinese” sets a language and a length. “She lowers her voice” describes a character's action. Omit instructions about tone, diction, sentence length or imitating an author from all five fields, including comments like “any style is fine.”
 
 **Personal essays work too.** A traveler returning to an old ferry crossing might recognize the stone steps before realizing that the river has changed course. Preserve the order of observations, memories and discoveries. A single observer can carry the passage without an invented dispute or an extra character.
 
@@ -49,12 +49,11 @@ This short scene was written for the example. A-Xiu hides the letter and her fat
 | [Map the scene](prompts/en/fiction_map.md) | The source passage | Keep names and forms of address. Identify who acts, who observes and when information becomes available. Explain exclusions. |
 | [Construct or revise](prompts/en/fiction_task.md) | The scene map and length estimate, plus the previous task and feedback on revision | Assign the right action to each person. Leave room for fresh dialogue and description. |
 | [Audit independently](prompts/en/fiction_audit.md) | The passage and candidate task | Check executability, correspondence to the scene, creative latitude and textual boundaries, and fidelity to viewpoint and knowledge. |
-| [Optional blind draft](prompts/en/fiction_write.md) | The approved task alone | Write the scene. Compare the draft with the source for swapped roles, premature revelations and events beyond the ending. |
 
-Approval requires **at least 4/5 on all four dimensions** and an explicit acceptance. The program also checks for common style instructions. A task can go through two revisions. The scores assess the task. The resulting prose needs a separate comparison.
+Approval requires **at least 4/5 on all four dimensions** and an explicit acceptance. The program also checks for common style instructions. A task can go through two revisions. Once approved, the task is saved with a separate index entry linking it to the original passage.
 
 <details>
-<summary><strong>Command line</strong> · Try one task or compare a blind draft with its source</summary>
+<summary><strong>Command line</strong> · Create a task from one accepted passage</summary>
 
 Run these commands from the repository root. Here `runs/novel` is a completed fiction corpus run. Choose a new directory for `runs/novel-tasks`. Use **one** of the initialization commands below.
 
@@ -64,10 +63,10 @@ Run these commands from the repository root. Here `runs/novel` is a completed fi
 python -B pipeline.py tasks init --corpus-run runs/novel --run runs/novel-tasks --limit 1 --prompt-language en
 ```
 
-**From an extracted project ZIP**, this example also requests a blind draft. Each passage needs a `sample_id` and nonempty `text`. Keep `scholar_id`, `document_id` and `unit_id` for tracing the source. Either initialization command accepts `--write`.
+**From an extracted project ZIP**, use the included `passages.jsonl` file. Each passage needs a `sample_id` and nonempty `text`. Keep `scholar_id`, `document_id` and `unit_id` for tracing the source.
 
 ```sh
-python -B pipeline.py tasks init --source data/book/passages.jsonl --genre fiction --run runs/novel-tasks --limit 1 --prompt-language en --write
+python -B pipeline.py tasks init --source data/book/passages.jsonl --genre fiction --run runs/novel-tasks --limit 1 --prompt-language en
 ```
 
 **Process the job files.** Give each printed `jobs/*.json` file to a separate fresh session. Save the reply at the job's `output_path`. Copy the original `input_hash` and provide a `results` array with exactly one entry per input `id`. During construction, fill in only the five content fields inside `task`. Export adds `schema_version`.
@@ -82,13 +81,6 @@ Run `next` after each round of replies until it prints `Complete`. The same comm
 | --- | --- |
 | `tasks.jsonl` and `task_index.json` | Approved tasks and their index. `row` is a one-based task line. The last entry of `source_key` is the passage ID. |
 | `failures.json` | `ineligible` marks insufficient scene evidence. `review_required` marks a task that still needs review after revisions. |
-| `drafts.json` | Appears when `--write` is enabled, at least one task was approved and all approved tasks have drafts. |
-
-Once `drafts.json` exists, run the following command and open `runs/novel.html` in a browser. The page includes the source passage. Give a blind writer only the task.
-
-```sh
-python -B tools/fiction_comparison.py --run runs/novel-tasks --out runs/novel.html
-```
 
 `--limit` defaults to the first five passages. To change instruction languages (`en` or `zh`) or try revised prompts, use a new directory. Existing runs retain their prompts and replies.
 

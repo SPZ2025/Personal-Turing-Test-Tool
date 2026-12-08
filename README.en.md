@@ -150,5 +150,5 @@ Reviewed extraction checks both source positions and wording to exclude targets 
 |---|---|
 | Import a collection, review results or identify chapters held back for training | [Workbench user guide](WORKBENCH.en.md) |
 | See how passages are split and targets are checked for overlap | [Selection methods and flowchart](METHODS.en.md) · [How we designed the method](#how-we-select-examples-from-a-book) |
-| Create tasks, inspect prompts and compare blind drafts | [Writing tasks](#writing-tasks) · [Tools guide](tools/README.en.md) |
+| Create tasks and inspect review and writing prompts | [Writing tasks](#writing-tasks) · [Tools guide](tools/README.en.md) |
 | Reproduce an extraction or call the workbench from another program | [Command-line examples](METHODS.en.md#command-line-reproduction) · [REST API](WORKBENCH.en.md#api) |

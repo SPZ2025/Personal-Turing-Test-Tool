@@ -2,7 +2,7 @@
 
 [中文](README.md) · [Workbench](../README.en.md) · [Selection methods](../METHODS.en.md)
 
-You can complete the full workflow in the [workbench](../WORKBENCH.en.md). Use the tools below to inspect a particular step or compare drafts.
+You can complete the full workflow in the [workbench](../WORKBENCH.en.md). Use this guide to inspect passage boundaries, task design and model instructions.
 
 | What you have | What to try |
 | --- | --- |
@@ -12,26 +12,10 @@ You can complete the full workflow in the [workbench](../WORKBENCH.en.md). Use t
 
 ## Inspect model instructions
 
-Run all commands from the **repository root**. This first command reads the prompt files locally. It needs neither a corpus nor a model connection.
+Run this command from the **repository root** to build a prompt catalog from local files. It needs neither a corpus nor a model connection.
 
 ```sh
 python -B tools/build_prompt_catalog.py --out runs/prompts.html
 ```
 
-Open `runs/prompts.html` in your browser. It contains **14 pairs of Chinese and English instructions** covering three selection stages for each genre, four academic stages and four fiction stages. To see the exact instructions used in a past run, inspect that run's saved job files.
-
-## Compare blind drafts with the source
-
-Enable `--write` when following the [fiction and essay CLI guide](../fiction_method.en.md). Once `drafts.json` exists in the task directory, generate a reading page.
-
-```sh
-python -B tools/fiction_comparison.py --run runs/novel-tasks --out runs/novel.html
-```
-
-To compare two completed runs on the same passages, supply both task directories. The comparison uses the source identifiers shared by the two runs and verifies that the original text matches.
-
-```sh
-python -B tools/compare_fiction_runs.py --left runs/first --right runs/second --out runs/compare.html
-```
-
-**Comparison pages contain the original passages.** Give the blind writer only the approved task. After both drafts are complete, check who initiated each action, when the reader learned a fact and where the scene ended.
+Open `runs/prompts.html` in your browser to inspect the Chinese and English instructions. Start with the criteria for passages, paragraphs and sentences, then follow the task prompts for your chosen genre. For the exact instructions used in a past run, inspect its saved job files.

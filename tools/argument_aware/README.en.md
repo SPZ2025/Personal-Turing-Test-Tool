@@ -50,7 +50,7 @@ The version is always `apt_task_v1_1`. Both arrays may be empty. If the passage 
 | [Audit](prompts/audit.md) | The passage and task | Read the task on its own, then check it against the passage. The reviewer does not receive the map or earlier scores. |
 | [Revise](prompts/revise.md) | The map, task and requested changes | Fix leakage or redundancy in the task. If the central problem was misread, return to the passage for a fresh analysis. |
 
-**Approval requires at least 4/5 in each dimension** — executability, retention of the main argument, abstraction, leakage safety and distinct field roles. The reviewer must approve with no high-risk leakage or outstanding repair. After two unsuccessful revisions, the record goes to `needs_human_review`. Give a blind writer only the task. The argument map and audit records can reveal the answer.
+**Approval requires at least 4/5 in each dimension** — executability, retention of the main argument, abstraction, leakage safety and distinct field roles. The reviewer must approve with no high-risk leakage or outstanding repair. After two unsuccessful revisions, the record goes to `needs_human_review`. The argument map and audit records can reveal the answer, so the workbench keeps them separate from approved tasks.
 
 <details>
 <summary><strong>Command line</strong> · Try one passage first</summary>

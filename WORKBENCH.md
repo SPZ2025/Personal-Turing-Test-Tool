@@ -130,7 +130,7 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 
 创建返回 HTTP 202。状态依次可见 `queued`、`running`、`waiting_review`、`completed`，另有 `failed` 与 `interrupted`。相同创建请求可携带同一 `Idempotency-Key` 安全重试。自愿领取派单后用 `X-Review-Token` 提交；租期过后可重新领取。相同已接受响应可以重放，不同响应会收到冲突。人工标注 PUT 对应一条记录，更新时覆盖该条的上一次结论。
 
-`kind` 可取 `passages`、`paragraphs`、`sentences`，构题运行使用 `tasks` 或小说盲写的 `drafts`。标注正文如 `{"decision":"flag","note":"核对段首指代"}`。常见错误返回 `{"error":{"code":"...","message":"..."}}`。先区分 409（状态冲突）、413（超出上传上限）、415（媒体类型）和 422（输入或审核结果不符合契约）。
+查询正式项目时，语料运行的 `kind` 可取 `passages`、`paragraphs`、`sentences`，构题运行使用 `tasks`。标注正文如 `{"decision":"flag","note":"核对段首指代"}`。常见错误返回 `{"error":{"code":"...","message":"..."}}`。先区分 409（状态冲突）、413（超出上传上限）、415（媒体类型）和 422（输入或审核结果不符合契约）。
 
 ## 可选模型服务
 

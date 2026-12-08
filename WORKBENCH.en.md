@@ -126,7 +126,7 @@ Read `stage` from `GET /runs/{id}/delivery` to decide what to do next.
 
 Scripts that consume individual engine runs can still fetch `GET /runs/{id}/download` or request `selection=accepted` or `selection=training` for a subset. Use `/delivery/download` for the complete project package.
 
-Run states are queued, running, waiting_review, completed, failed and interrupted. Optional time-limited leases protect a job while a reviewer works; submit the lease token in `X-Review-Token`. Replaying an identical accepted submission is safe. Conflicting submissions get HTTP 409. Results support `q`, `offset` and `limit` (1–100). Encode sample IDs as one URL path component. Output kinds are passages, paragraphs, sentences, tasks and fiction drafts. Annotation decisions are accept, reject and flag with an optional note. The final project ZIP carries a manifest and an index linking approved tasks to corpus passages.
+Run states are queued, running, waiting_review, completed, failed and interrupted. Optional time-limited leases protect a job while a reviewer works; submit the lease token in `X-Review-Token`. Replaying an identical accepted submission is safe. Conflicting submissions get HTTP 409. Results support `q`, `offset` and `limit` (1–100). Encode sample IDs as one URL path component. For project results, use `passages`, `paragraphs` or `sentences` for a corpus run and `tasks` for a task run. Annotation decisions are accept, reject and flag with an optional note. The final project ZIP carries a manifest and an index linking approved tasks to corpus passages.
 
 ## Optional model service
 
