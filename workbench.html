@@ -3,40 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#202c29">
+  <meta name="theme-color" content="#15469c">
+  <link rel="icon" href="/workbench_pixels.svg" type="image/svg+xml">
   <title>Personal Turing Test · 语料工作台</title>
   <style>
     :root {
       color-scheme: light;
-      --paper: #f7f5ef;
+      --paper: #f1f6fc;
       --white: #fff;
-      --panel: #f7f7f2;
-      --ink: #202d29;
-      --muted: #54645c;
-      --line: #cdd2c8;
-      --edge: #e0e3da;
-      --brand: #93432e;
-      --tint: #f4e8de;
-      --rail: #202f2c;
-      --rail-text: #f4f4e9;
-      --focus: #167285;
+      --panel: #f3f7fe;
+      --ink: #102a4d;
+      --muted: #495f7a;
+      --line: #b1c5dc;
+      --edge: #d3e0ee;
+      --brand: #174bac;
+      --tint: #e0ecff;
+      --rail: #123667;
+      --rail-text: #f7fbff;
+      --focus: #0064d4;
       --sans: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       --serif: "Spectral", Georgia, "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
-      --side: 14.5rem;
+      --mono: "Cascadia Mono", Consolas, monospace;
+      --mint: #7ff4ce;
+      --orange: #ffa460;
+      --max: 82rem;
+      --gut: clamp(1rem,5vw,5.5rem);
     }
     *,*::before,*::after{box-sizing:border-box}html{scroll-padding-top:1rem}
     body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.55 var(--sans);-webkit-font-smoothing:antialiased}
     :is(h1,h2,h3,h4,p,pre,blockquote){margin:0;overflow-wrap:anywhere}h1,h2,h3{line-height:1.3}
-    h1 {font:580 clamp(2rem,3vw,3.05rem)/1.18 var(--serif);letter-spacing:-.034em}
+    h1 {font:750 clamp(1.75rem,2.6vw,2.45rem)/1.23 var(--sans);letter-spacing:-.034em}
     :lang(zh) h1 {font-weight:650;letter-spacing:.005em}
     h2 {font-size:1.36rem} h3 {font-size:1.06rem}
     a{color:var(--brand);text-underline-offset:.23em}button,input,select,textarea{font:inherit;color:inherit}
-    button,.button,input,select,textarea {max-width:100%;min-width:0;border:1px solid #a6b0a5;border-radius:.45rem;background:var(--white)}
+    button,.button,input,select,textarea {max-width:100%;min-width:0;border:1px solid #849fbd;border-radius:.45rem;background:var(--white)}
     button,.button {display:inline-flex;gap:.4rem;align-items:center;justify-content:center;min-height:2.75rem;padding:.5rem .93rem;font-weight:600;font-size:.94rem;text-align:center;text-decoration:none;cursor:pointer;color:var(--ink)}
-    button:disabled{opacity:.48;cursor:default}button:hover:enabled,.button:hover{background:#f4f3ee;border-color:#a0a096}
-    button.primary,.button.primary{background:var(--brand);color:white;border-color:var(--brand)}button.primary:enabled:hover,.button.primary:hover{background:#6f2c29;border-color:#6f2c29}
+    button:disabled{opacity:.48;cursor:default}button:hover:enabled,.button:hover{background:#e8f3ff;border-color:#457aba}
+    button.primary,.button.primary{background:var(--brand);color:white;border-color:var(--brand)}button.primary:enabled:hover,.button.primary:hover{background:#13377d;border-color:#13377d}
     input,select,textarea{min-height:2.5rem;padding:.45rem .65rem}textarea{resize:vertical}.field textarea{font-family:var(--sans);line-height:1.65}
-    select{appearance:none;padding-right:2rem;background-image:linear-gradient(45deg,transparent 50%,#66695f 50%),linear-gradient(135deg,#66695f 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+    select{appearance:none;padding-right:2rem;background-image:linear-gradient(45deg,transparent 50%,#375275 50%),linear-gradient(135deg,#375275 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat}
     :is(input[type=checkbox],input[type=radio]){accent-color:var(--brand);min-height:0;width:1.05rem;height:1.05rem;flex:none}
     .field{display:grid;gap:.34rem;font-size:.9rem;font-weight:600;min-width:0}.field>input,.field>select,.field>textarea{width:100%;font-size:1rem;font-weight:400}
     .fields,.columns,.choice-grid,.choice-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:1rem;align-items:start}
@@ -45,30 +50,12 @@
     .choice-card small,.choice-card strong {display:block}
     .choice-card {align-self:stretch;align-items:flex-start;padding:.9rem 1rem}
     .choice-card input {margin-top:.27rem}
-    .choice-card:has(input:checked) {border-color:var(--rail);background:#eff5ed;box-shadow:inset 0 0 0 1px var(--rail)}
+    .choice-card:has(input:checked) {border-color:var(--rail);background:#eaf3ff;box-shadow:inset 0 0 0 1px var(--rail)}
     .choice-card input:checked {accent-color:var(--rail)}
     :focus-visible {outline:3px solid var(--focus);outline-offset:3px}
     h1:focus:not(:focus-visible),#workspace:focus:not(:focus-visible) {outline:none}
-    .sidebar :focus-visible {outline-color:#f4cf87;outline-offset:1px}
     .skip{position:fixed;z-index:9;top:-6rem;left:.8rem;background:white;padding:.6rem}.skip:focus{top:.4rem}[hidden],.notice:empty{display:none!important}
-    .app {min-height:100vh;display:grid;grid-template-columns:var(--side) minmax(0,1fr)}
     .canvas,main {min-width:0}
-    .sidebar {position:sticky;top:0;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow-y:auto;background:var(--rail);color:var(--rail-text);padding:1.55rem 1rem 1rem}
-    .brand {display:flex;align-items:center;gap:.7rem;padding:.25rem .35rem 1.7rem;color:var(--rail-text);font:600 1.16rem/1.14 var(--serif);letter-spacing:-.025em;text-decoration:none}
-    .brand-mark {flex:none;width:2.55rem;height:2.8rem;display:grid;place-items:center;color:#f9b995;border:1px solid #79867b;border-radius:.23rem .53rem .53rem .23rem;box-shadow:inset 3px 0 #cd9273}
-    .brand-mark svg {width:1.68rem}
-    .product-name {display:block;margin-top:.34rem;color:#cedacb;font:500 .82rem/1.2 var(--sans);letter-spacing:.025em}
-    .appnav {display:grid;gap:.32rem;padding:1.1rem 0;border-top:1px solid #49635b}
-    .navlink,.tools-link {display:flex;align-items:center;gap:.7rem;color:#e2eadf;text-decoration:none;font-size:.96rem;min-height:2.8rem;padding:.53rem .7rem;border-radius:.4rem}
-    .navlink:hover,.tools-link:hover {background:#2d5047;color:white}
-    .navlink[aria-current] {background:#edece2;color:#24332d;font-weight:650;box-shadow:inset 3px 0 #e39064}
-    .navlink svg,.appbar svg {width:1.12rem;height:1.12rem;flex:none}
-    .sidebar-foot {margin-top:auto;border-top:1px solid #49635b;padding-top:.6rem}
-    .sidebar-foot summary {padding:.4rem .6rem;font-size:.88rem;color:#e2eadf}
-    .sidebar-foot details {border:0}
-    .appbar {display:flex;justify-content:space-between;align-items:center;min-height:3.4rem;background:#fcfcf9;border-bottom:1px solid var(--line);padding:.35rem clamp(1rem,3vw,3rem)}
-    .appbar-title,.lang-control{display:flex;align-items:center;gap:.55rem;color:#555a50;font-size:.88rem}#language{background-color:transparent;border-color:transparent;min-height:2.2rem}
-    main {max-width:94rem;margin-inline:auto;padding:clamp(1.3rem,3vw,2.9rem) clamp(1rem,3vw,3rem) 3.5rem}
     .topline,.actions,.row,.row-end,.section-head,.reader-item-heading,.pane-heading{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}.topline,.row,.section-head,.reader-item-heading,.pane-heading{justify-content:space-between}
     .topline {margin-bottom:1.25rem;padding-bottom:.85rem;border-bottom:1px solid var(--line)}
     .back {display:inline-block;margin-bottom:.5rem;font-size:.88rem;color:var(--muted)}
@@ -78,23 +65,18 @@
     .panel{padding:clamp(.9rem,2vw,1.42rem)}.panel .panel{background:var(--panel)}
     .row,.recent-row{padding:.75rem .95rem;overflow-wrap:anywhere}.row+.row,.recent-row+.recent-row{border-top:1px solid var(--edge)}
     .recent-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.85rem;align-items:center}.recent-row a:not(.button){color:var(--ink);text-decoration:none}.recent-row p{font-size:.85rem}
-    .book-icon{position:relative;display:inline-block;width:1.85rem;height:2.35rem;flex:none;border-radius:.13rem .24rem .24rem .13rem;background:#8b5049;border-left:3px solid #693d37;box-shadow:inset -2px -3px #e6d9c6}
-    .book-icon:before{content:"";position:absolute;top:34%;left:18%;right:25%;height:2px;background:#f2e4cf;box-shadow:0 4px #f2e4cf}
-    .collection-item:nth-of-type(4n+2) .book-icon,.recent-row:nth-child(4n+2) .book-icon{background:#647266;border-color:#44544c}
-    .collection-item:nth-of-type(4n+3) .book-icon,.recent-row:nth-child(4n+3) .book-icon{background:#677688;border-color:#495465}
-    .collection-item:nth-of-type(4n) .book-icon,.recent-row:nth-child(4n) .book-icon{background:#8c785d;border-color:#675849}
     .status,.decision-stamp{display:inline-block;white-space:nowrap;border-radius:.24rem;padding:.12rem .43rem;font-size:.81rem;font-weight:570;background:#edece7;color:#54564c}
     .status[data-state=completed],.decision-stamp[data-decision=accept]{background:#e7efe6;color:#385e3d}.status[data-state=waiting_review],.decision-stamp[data-decision=flag]{background:#f9eed5;color:#80581d}
     .status[data-state=running],.status[data-state=queued]{background:#e5edf0;color:#305262}.status[data-state=failed],.status[data-state=interrupted],.decision-stamp[data-decision=reject]{background:#f5e4e0;color:#833c35}
     .notice{font-size:.9rem}.error,.ok{padding:.5rem .68rem;border-radius:.3rem;overflow-wrap:anywhere}.error{background:#fbece9;color:#812f29}.ok{background:#e7f0e6;color:#28542f}
-    details{min-width:0;border-top:1px solid var(--edge)}summary{min-height:2.45rem;align-content:center;cursor:pointer;color:#494f44}.source,.copybox,pre,.import-preview,.reading-text,.excerpt{white-space:pre-wrap;overflow-wrap:anywhere}
-    .reading-text,.excerpt,.source,.import-preview{font:1.08rem/1.9 var(--serif);color:#262a24}.reader-context,.import-preview,.source{padding:.85rem 1rem;background:#f5f4ef;border-left:2px solid #c9bfa9}
+    details{min-width:0;border-top:1px solid var(--edge)}summary{min-height:2.45rem;align-content:center;cursor:pointer;color:#2f4d70}.source,.copybox,pre,.import-preview,.reading-text,.excerpt{white-space:pre-wrap;overflow-wrap:anywhere}
+    .reading-text,.excerpt,.source,.import-preview{font:1.08rem/1.9 var(--serif);color:#1b2d48}.reader-context,.import-preview,.source{padding:.85rem 1rem;background:#f3f7fe;border-left:2px solid #83aad4}
     .mono,code,.copybox{font-family:Consolas,monospace;font-size:.86rem}.copybox,.import-preview{max-height:25rem;overflow:auto}
     .reader-mark,mark {background:#f2d890;color:#2b3126;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-    .reading-label {font-size:.88rem;font-weight:700;color:#44574d;margin-bottom:.45rem}
+    .reading-label {font-size:.88rem;font-weight:700;color:#244a77;margin-bottom:.45rem}
     .reader-card .reading-text,.library-chapter .reading-text {max-inline-size:76ch}
-    .reader-context {border-inline-start:3px solid #9eaa93;background:#f4f5ee;border-radius:0 .4rem .4rem 0}
-    .review-sheet{background:#f7f8f4;padding:.85rem;border:1px solid var(--edge);border-radius:.35rem}.review-choices button[aria-pressed=true]{background:#e2eee2;color:#26472a;border-color:#8fa88f}.review-choices button:nth-child(2)[aria-pressed=true]{background:#f6edd5;color:#714b13;border-color:#b89e69}.review-choices button:nth-child(3)[aria-pressed=true]{background:#f5e3df;color:#79362f;border-color:#c4968e}
+    .reader-context {border-inline-start:3px solid #6f96cb;background:#f1f6fd;border-radius:0 .4rem .4rem 0}
+    .review-sheet{background:#f7faff;padding:.85rem;border:1px solid var(--edge);border-radius:.35rem}.review-choices button[aria-pressed=true]{background:#e2eee2;color:#26472a;border-color:#8fa88f}.review-choices button:nth-child(2)[aria-pressed=true]{background:#f6edd5;color:#714b13;border-color:#b89e69}.review-choices button:nth-child(3)[aria-pressed=true]{background:#f5e3df;color:#79362f;border-color:#c4968e}
     .review-sheet .row-end{justify-content:space-between}dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
     .stats-grid{display:flex;flex-wrap:wrap;gap:.75rem}.stat{background:white;border:1px solid var(--line);border-radius:.35rem;padding:.6rem 1rem;text-decoration:none;min-width:7.2rem}.stat>div{display:grid}.stat strong{font-size:1.4rem}
     .workflow-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.4rem;padding:0 0 .7rem;margin:0 0 1.1rem;list-style:none;border-bottom:1px solid var(--line);color:#6d7066}
@@ -104,46 +86,44 @@
     .guide-list {padding:1.25rem clamp(1rem,3vw,2.5rem);background:white;border:1px solid var(--line);border-radius:.65rem}
     .guide-row {display:grid;grid-template-columns:2.3rem minmax(0,1fr);gap:.8rem;padding:1.35rem 0}
     .guide-row+.guide-row {border-top:1px solid var(--edge)}
-    .guide-number {width:2rem;height:2rem;color:var(--rail);background:#edf2e8;border-color:#becab9}
+    .guide-number {width:2rem;height:2rem;color:var(--rail);background:#eaf1ff;border-color:#b4caec}
     .guide-row p {max-width:80ch;margin-top:.35rem;color:var(--muted)}
     .empty-library {
       position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:center;justify-items:start;gap:1rem;
       min-height:clamp(20rem,34vw,29rem);padding:clamp(1.5rem,3vw,3rem);padding-right:calc(41% + 2rem);
-      background:#fbfaf4;border:1px solid var(--line);border-radius:.75rem;
+      background:white;border:1px solid var(--line);border-radius:.75rem;
     }
-    .empty-library::after {content:"";position:absolute;inset:0 0 0 59%;z-index:-1;background:#d8c9aa url("/library-desk.webp") center/cover no-repeat}
-    .empty-library h2 {max-width:18ch;font:600 clamp(1.55rem,2.5vw,2.55rem)/1.2 var(--serif);letter-spacing:-.025em}
+    .empty-library::after {content:"";position:absolute;inset:0 0 0 59%;z-index:-1;background:url("/pixel-studio.png") center/88% auto no-repeat #194ea7}
+    .empty-library h2 {max-width:18ch;font:700 clamp(1.55rem,2.5vw,2.55rem)/1.2 var(--sans);letter-spacing:-.025em}
     .empty-library>p {color:var(--muted);max-width:42ch}
     .empty-library>.book-icon {display:none}
-    .empty-library .workflow-strip {margin:.5rem 0 0;padding:.8rem 0 0;border:0;border-top:1px solid var(--line);gap:.4rem 1rem}
+    .empty-library .workflow-strip {margin:.5rem 0 0;width:100%;gap:0}
     .empty-library .workflow-strip li {font-size:.82rem}
     .collection-layout,.desk-layout {display:grid;align-items:start;border:1px solid var(--line);border-radius:.65rem;background:white;min-width:0;box-shadow:0 3px 12px #273d2d08}
     .collection-item:focus-visible,.index-item:focus-visible {outline-offset:-3px}
     .collection-detail,.desk-reader,.library-chapter {border-start-end-radius:inherit;border-end-end-radius:inherit}
     .collection-layout{grid-template-columns:minmax(0,1.55fr) minmax(15.5rem,.9fr)}.desk-layout{grid-template-columns:minmax(13rem,.82fr) minmax(0,1.9fr)}
     .collection-list,.desk-index{min-width:0}.collection-detail,.library-chapter,.desk-reader{min-width:0;border-left:1px solid var(--line);align-self:stretch}
-    .collection-detail{padding:1.2rem;background:#fbfbf8}.collection-detail>.actions{margin-block:.85rem 1rem}
-    .library-cover {position:relative;isolation:isolate;min-height:10rem;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:1.25rem;border-radius:.2rem .5rem .5rem .2rem;background:#31584d;color:#fff9e9;box-shadow:inset 6px 0 #224137,inset 8px 0 #788e76;padding:1.3rem 1.6rem;font-family:var(--serif)}
-    .library-cover::after {content:"";z-index:-1;position:absolute;width:70%;height:135%;inset:auto -27% -70% auto;transform:rotate(-28deg);border:1px solid #9aac8c;outline:1px solid #9aac8c;outline-offset:8px;box-shadow:0 0 0 16px #31584d,0 0 0 17px #8fa48a}
+    .collection-detail{padding:1.2rem;background:#f5f9ff}.collection-detail>.actions{margin-block:.85rem 1rem}
     .cover-label{max-width:24ch;font-size:1.35rem;font-weight:550;overflow-wrap:anywhere}.cover-author{font-size:.83rem}
     .library-summary{margin-top:1rem}.library-guide{display:inline-block;margin-top:1rem;font-size:.9rem}.section-title{border-top:1px solid var(--line);padding-top:1rem;font-size:.95rem}
     .related-link{display:block;text-decoration:none;color:var(--ink)}.related-row{display:flex;align-items:center;justify-content:space-between;padding:.55rem 0;gap:.55rem;border-bottom:1px solid var(--edge)}.related-row small,.row-copy small,.index-item small{display:block}
     .pane-heading{padding:.9rem 1rem;border-bottom:1px solid var(--line);min-height:3rem;color:var(--ink);font-size:1.02rem;font-weight:650}.pane-heading h2{font-size:1.08rem}
-    .count-label{background:#edeee8;border-radius:.25rem;padding:.05rem .42rem;color:#565b50;font-size:.83rem}
+    .count-label{background:#e4effd;border-radius:.25rem;padding:.05rem .42rem;color:#28476e;font-size:.83rem}
     .collection-search,.index-tools{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.4rem .65rem;padding:.7rem 1rem;border-bottom:1px solid var(--edge)}
-    .collection-search .field,.index-tools .field{flex:1 1 8rem}.collection-head{display:flex;justify-content:space-between;background:#f2f3ee;color:var(--muted);font-size:.83rem;padding:.35rem 1rem;border-bottom:1px solid var(--line)}
-    .collection-item,.index-item{display:block;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--edge)}.collection-item:hover,.index-item:hover,.related-link:hover{background:#f5f5ef}
-    :is(.collection-item,.index-item)[aria-current]{background:#f3eae4;box-shadow:inset 3px 0 var(--brand)}
+    .collection-search .field,.index-tools .field{flex:1 1 8rem}.collection-head{display:flex;justify-content:space-between;background:#edf5ff;color:var(--muted);font-size:.83rem;padding:.35rem 1rem;border-bottom:1px solid var(--line)}
+    .collection-item,.index-item{display:block;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--edge)}.collection-item:hover,.index-item:hover,.related-link:hover{background:#f3f8ff}
+    :is(.collection-item,.index-item)[aria-current]{background:#e3f0ff;box-shadow:inset 3px 0 var(--brand)}
     .collection-cells{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.78rem 1rem}.row-copy strong,.index-meta strong{overflow-wrap:anywhere}
     .empty-index,.next-hint{color:var(--muted);padding:.7rem .85rem;font-size:.93rem}.related-row,.count-cell{font-size:.9rem}
     .breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;color:var(--muted);font-size:.85rem;margin-bottom:.4rem}.breadcrumbs .back{margin:0}.breadcrumbs a+a:before{content:"/";margin-right:.5rem;color:#787d71}
-    .reader-tabs {display:flex;flex-wrap:wrap;gap:.2rem;margin:1rem 0;padding:.22rem;background:#eaece4;border-radius:.45rem;width:fit-content;max-width:100%}
-    .reader-tabs .button {min-height:2.45rem;border:1px solid transparent;border-radius:.33rem;background:transparent;color:#425047}
-    .reader-tabs .button[aria-current] {background:var(--white);border-color:#c8d0c3;color:var(--ink);box-shadow:0 1px 2px #1f37271a}
+    .reader-tabs {display:flex;flex-wrap:wrap;gap:.2rem;margin:1rem 0;padding:.22rem;background:#e6effb;border-radius:.45rem;width:fit-content;max-width:100%}
+    .reader-tabs .button {min-height:2.45rem;border:1px solid transparent;border-radius:.33rem;background:transparent;color:#244568}
+    .reader-tabs .button[aria-current] {background:var(--white);border-color:#92b4db;color:var(--ink);box-shadow:0 1px 2px #1f37271a}
     .desk-index{border:0;position:sticky;top:.35rem}.fold-index>summary{cursor:pointer;display:flex;margin:0}.fold-index>summary:before{content:"▸";font-size:.8rem;color:var(--muted)}.fold-index[open]>summary:before{content:"▾"}.fold-index>summary>span:first-of-type{margin-right:auto}
     .desk-index>.actions{padding:.4rem .75rem}.item-index{max-height:max(15rem,51vh);overflow:auto;overscroll-behavior:contain}
     .index-item{padding:.65rem .85rem}.index-meta{display:flex;gap:.35rem;align-items:start;justify-content:space-between}.index-meta strong{font-size:.91rem;line-height:1.45}
-    .index-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#595c55;font-size:.87rem;line-height:1.45;margin-top:.2rem}
+    .index-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#50657f;font-size:.87rem;line-height:1.45;margin-top:.2rem}
     .decision-stamp{flex:none;font-size:.76rem}.export-actions{display:grid;gap:.2rem;justify-items:end}
     .library-chapter,.desk-reader{padding:clamp(.9rem,2.1vw,1.65rem)}.library-chapter .reading-text{margin-top:1rem}.desk-reader>.reader-card{padding:0;border:0;box-shadow:none}
     .reader-item-heading{border-bottom:1px solid var(--edge);padding-bottom:.65rem}.reader-item-heading h2,.library-chapter h2{font-family:var(--serif);font-size:1.52rem}
@@ -158,23 +138,11 @@
       .desk-layout {grid-template-columns:minmax(17.5rem,.7fr) minmax(0,2fr)}
     }
     @media (max-width:1050px) {
-      :root {--side:12rem}
-      .sidebar {padding-inline:.7rem}
       .desk-layout {grid-template-columns:minmax(12.5rem,.8fr) minmax(0,1.65fr)}
       .empty-library {padding-inline-end:calc(36% + 1.4rem)}
       .empty-library::after {inset-inline-start:64%}
     }
     @media (max-width:799px) {
-      .app {display:block}
-      .sidebar {position:static;height:auto;overflow:visible;display:flex;gap:.65rem;padding:.7rem 1rem .55rem}
-      .brand {align-self:flex-start;padding:0}
-      .brand-mark {width:1.75rem;height:1.9rem}.brand-mark svg {width:1.3rem}
-      .brand .product-name {display:inline-block;margin:.12rem 0 .12rem .65rem}
-      .appnav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:.3rem;padding:.45rem 0 0}
-      .navlink {justify-content:center;text-align:center;font-size:.9rem;min-height:2.75rem;padding:.35rem .28rem}
-      .sidebar-foot {display:none}
-      .appbar {min-height:2.8rem;gap:.85rem;padding-block:.1rem}
-      .appbar-title {margin-right:auto}
       .collection-layout,.desk-layout {grid-template-columns:minmax(0,1fr)}
       .collection-detail,.desk-reader,.library-chapter {border-left:0;border-top:1px solid var(--line)}
       .desk-index {position:static}
@@ -184,10 +152,6 @@
       .item-index {max-height:16rem}
     }
     @media (max-width:570px) {
-      .sidebar {padding-inline:.7rem}
-      .navlink {flex-direction:column;gap:.2rem;font-size:.8rem;line-height:1.15;overflow-wrap:anywhere}
-      .navlink svg {width:1rem;height:1rem}
-      .navlink[aria-current] {box-shadow:inset 0 -2px #b1814d}
       .empty-library {min-height:auto;padding:1.15rem}
       .empty-library::after {position:static;order:5;width:calc(100% + 2.3rem);height:clamp(6.8rem,24vw,9rem);margin:.1rem -1.15rem -1.15rem;background-position:50% 53%}
       .collection-detail,.desk-reader,.library-chapter {padding:.85rem}
@@ -217,7 +181,7 @@
     }
     .budget-table{width:100%;border-collapse:collapse;text-align:start;font-variant-numeric:tabular-nums}
     .budget-table th,.budget-table td{padding:.5rem .7rem;text-align:start;border-bottom:1px solid var(--line,#dadbd5)}
-    .budget-table thead{background:#f3f3ef}.budget-facts{margin:0;max-width:40rem}
+    .budget-table thead{background:#e9f1fd}.budget-facts{margin:0;max-width:40rem}
     @media (max-width:570px) {
       .budget-table {font-size:.88rem}
       .budget-table th,.budget-table td {padding:.5rem .25rem;overflow-wrap:anywhere}
@@ -228,7 +192,7 @@
     .project-list>p {padding:1rem}
     .project-link {display:block;text-decoration:none;color:inherit}
     .project-link+.project-link {border-top:1px solid var(--edge)}
-    .project-link:hover,.package-grid a:hover {background:#edf3ea}
+    .project-link:hover,.package-grid a:hover {background:#e9f4ff}
     .project-entry {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:1.5rem;padding:1rem 1.2rem}
     .project-entry strong,.project-entry small {display:block;overflow-wrap:anywhere}
     .project-open {font-size:.88rem;color:var(--brand);text-decoration:underline;text-underline-offset:.22em}
@@ -236,7 +200,7 @@
     .project-state {border-inline-start:4px solid var(--rail)}
     .package-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.65rem}
     .package-item {padding:.85rem .95rem;min-width:0;border:1px solid var(--edge);border-radius:.45rem;background:var(--panel);color:var(--muted)}
-    .package-grid a {color:var(--rail);text-decoration:none;border-color:#afbfaf}
+    .package-grid a {color:var(--rail);text-decoration:none;border-color:#87acd5}
     .package-grid a .package-label {text-decoration:underline;text-underline-offset:.22em}
     .package-entry {display:grid;gap:.3rem;overflow-wrap:anywhere;font-size:.88rem}
     .package-count {font:600 1.65rem/1.15 var(--serif);font-variant-numeric:tabular-nums}
@@ -247,49 +211,54 @@
       .project-open {justify-self:end}
     }
   </style>
-  <link rel="stylesheet" href="/workbench_projects.css">
   <link rel="stylesheet" href="/workbench_review.css">
+  <link rel="stylesheet" href="/workbench_projects.css">
   <script src="/ui_language.js" defer></script>
   <script src="/workbench_ui.js" defer></script>
 </head>
 <body>
   <a href="#workspace" class="skip" data-zh="跳到主要内容" data-en="Skip to main content">跳到主要内容</a>
   <div class="app">
-    <aside class="sidebar" aria-label="工作台导航 / Workspace navigation">
-      <a class="brand" href="#/projects">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3.7 5.9c4-.8 7.4.1 10.3 2v14c-2.9-1.9-6.3-2.7-10.3-2zM24.3 5.9c-4-.8-7.4.1-10.3 2v14c2.9-1.9 6.3-2.7 10.3-2z"/><path d="M6.7 9.6c1.6.1 3 .4 4.1.9m6.6 0c1.3-.6 2.6-.9 4.1-.9"/></svg></span>
-        <span>Personal Turing Test<span class="product-name" data-zh="语料工作台" data-en="Corpus studio">语料工作台</span></span>
-      </a>
-      <nav class="appnav" aria-label="主导航 / Main navigation">
-        <a href="#/projects" class="navlink" data-section="projects">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></svg>
-          <span data-zh="我的项目" data-en="My projects">我的项目</span>
+    <header class="site-header">
+      <div class="masthead">
+        <a class="brand" href="#/projects">
+          <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#terminal"/></svg>
+          <span>Personal Turing Test</span>
         </a>
-        <a href="#/datasets" class="navlink" data-section="datasets">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19.5h14a1 1 0 0 0 1-1V14m-16 0v4.5a1 1 0 0 0 1 1m7-4.5V3.8m-4 4 4-4 4 4"/></svg>
-          <span data-zh="导入原文" data-en="Import text">导入原文</span>
-        </a>
-        <a href="#/library" class="navlink" data-section="library">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8A1.5 1.5 0 0 1 20.5 9.5v9A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M7 12h9m-9 3.4h6"/></svg>
-          <span data-zh="原文库" data-en="Source library">原文库</span>
-        </a>
-        <a href="#/guide" class="navlink" data-section="guide">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.5 9.1a2.65 2.65 0 1 1 4.4 2.2c-1.3.8-2 1.3-2 3M12 16.8h.01"/></svg>
-          <span data-zh="使用指南" data-en="Guide">使用指南</span>
-        </a>
-      </nav>
-      <div class="sidebar-foot"><details><summary><span data-zh="高级工具" data-en="Advanced tools">高级工具</span></summary><a class="tools-link" href="/docs"><span data-zh="API 调试台" data-en="API explorer">API 调试台</span></a></details></div>
-    </aside>
+        <nav class="appnav" aria-label="主导航 / Main navigation">
+          <a href="#/projects" class="navlink" data-section="projects">
+            <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#projects"/></svg>
+            <span data-zh="我的项目" data-en="My projects">我的项目</span>
+          </a>
+          <a href="#/datasets" class="navlink" data-section="datasets">
+            <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#upload"/></svg>
+            <span data-zh="导入原文" data-en="Import text">导入原文</span>
+          </a>
+          <a href="#/library" class="navlink" data-section="library">
+            <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#books"/></svg>
+            <span data-zh="原文库" data-en="Source library">原文库</span>
+          </a>
+          <a href="#/guide" class="navlink" data-section="guide">
+            <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#guide"/></svg>
+            <span data-zh="使用指南" data-en="Guide">使用指南</span>
+          </a>
+        </nav>
+        <div class="utilities">
+          <span class="local"><span data-zh="本地工作区" data-en="Local workspace">本地工作区</span></span>
+          <label class="lang-control">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M4 9h16M4 15h16"/></svg>
+            <select id="language" aria-label="界面语言 / Interface language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select>
+          </label>
+        </div>
+      </div>
+    </header>
     <div class="canvas">
-      <header class="appbar">
-        <span class="appbar-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 20h8m-4-3v3"/></svg><span data-zh="本地工作区" data-en="Local workspace">本地工作区</span></span>
-        <label class="lang-control">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55"><circle cx="12" cy="12" r="8.25"/><ellipse cx="12" cy="12" rx="3.5" ry="8.25"/><path d="M4.4 9h15.2M4.4 15h15.2"/></svg>
-          <select id="language" aria-label="界面语言 / Interface language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select>
-        </label>
-      </header>
       <main id="workspace" tabindex="-1"></main>
     </div>
+    <footer class="site-footer">
+      <span class="signature"><i aria-hidden="true"></i> PERSONAL TURING TEST</span>
+      <a href="/docs"><span data-zh="API 调试台" data-en="API explorer">API 调试台</span> ↗</a>
+    </footer>
   </div>
   <noscript>请启用 JavaScript 以使用语料工作台。Enable JavaScript to use the corpus workspace.</noscript>
 </body>

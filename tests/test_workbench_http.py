@@ -294,6 +294,13 @@ class WorkbenchHTTPTests(TestCase):
         artwork, headers = self.request('GET', '/library-desk.webp')
         self.assertEqual(headers['Content-Type'], 'image/webp')
         self.assertEqual((artwork[:4], artwork[8:12]), (b'RIFF', b'WEBP'))
+        studio, headers = self.request('GET', '/pixel-studio.png')
+        self.assertEqual(headers['Content-Type'], 'image/png')
+        self.assertTrue(studio.startswith(b'\x89PNG\r\n\x1a\n'))
+        icons, headers = self.request('GET', '/workbench_pixels.svg')
+        self.assertEqual(headers['Content-Type'], 'image/svg+xml')
+        for icon in ('terminal', 'import', 'inspect', 'pencil', 'parcel'):
+            self.assertIn(f'<symbol id="{icon}"'.encode(), icons)
         spec, _ = self.request('GET', '/openapi.json')
         self.assertIn('post', spec['paths']['/api/v1/runs'])
         self.check_error('GET', '/health', 403, 'local_only', headers={'Host': 'example.invalid'})

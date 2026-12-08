@@ -1,22 +1,181 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APT-Bench · REST API</title>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#174bac">
+<link rel="icon" href="/workbench_pixels.svg" type="image/svg+xml">
+<title>Personal Turing Test · REST API</title>
 <style>
-*{box-sizing:border-box}body{background:#f6f8f6;color:#20342a;margin:0;font:16px/1.6 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:30px 20px}a{color:#175e4c}h1{font-size:30px;margin:.5em 0}
-section{background:white;border:1px solid #bccac2;border-radius:6px;padding:18px;margin:16px 0}label{display:block;margin:9px 0 3px}input,select,textarea,button{font:inherit;padding:6px 10px;border:1px solid #819a8c;border-radius:4px;max-width:100%}select,input:not([type=file]),textarea{width:100%}textarea,pre,code{font:14px/1.6 ui-monospace,Consolas,monospace}textarea{min-height:125px}button{margin-top:12px;background:#165540;color:white;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:35em;overflow:auto}button:disabled{opacity:.6}
-</style><main>
-<a href="/">工作台 / Workbench</a> · <a href="/openapi.json">OpenAPI 3.1 JSON</a>
-<h1>REST API</h1><section><label for="route">接口 / Operation</label><select id="route"></select><p id="summary"></p>
-<form id="form"><div id="fields"></div><button id="send">发送请求 / Send request</button></form></section>
-<section><h2>响应 / Response</h2><output id="status" aria-live="polite"></output><pre id="reply"></pre><a id="download" hidden>下载 ZIP / Download ZIP</a></section></main>
+:root{
+  color-scheme:light;--ink:#102a4d;--blue:#174bac;--paper:#f1f6fc;--rule:#b8cce4;
+  --mono:"Cascadia Mono",Consolas,monospace;--gutter:clamp(16px,3vw,28px);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;color:var(--ink);font:16px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background-color:var(--paper);
+  background-image:linear-gradient(#174bac0c 1px,transparent 1px),linear-gradient(90deg,#174bac0c 1px,transparent 1px);
+  background-size:24px 24px;
+}
+main{max-width:1050px;margin:auto;padding:clamp(14px,4vw,44px) clamp(14px,3vw,28px)}
+header,section{border:1px solid var(--ink);border-radius:5px;background:white;box-shadow:3px 3px 0 #b5cbe6}
+header{
+  position:relative;display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap;
+  padding:24px max(22px,var(--gutter));background-color:var(--blue);color:white;
+  background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);
+  background-size:20px 20px;box-shadow:3px 3px 0 var(--ink);
+}
+header::before,header::after{
+  content:"";position:absolute;width:11px;height:11px;
+  background:linear-gradient(#b7d8ff 0 0) center/100% 1px no-repeat,linear-gradient(#b7d8ff 0 0) center/1px 100% no-repeat;
+}
+header::before{top:6px;left:6px}header::after{right:6px;bottom:6px}
+.identity{display:flex;align-items:center;gap:16px;margin-right:auto}
+.identity svg{width:54px;flex:none}
+.eyebrow{color:#65ebcd;font:700 12px/1.5 var(--mono);letter-spacing:.09em}
+h1{font-size:clamp(24px,4vw,32px);line-height:1.25;margin:4px 0 0}
+nav{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:14px}
+a{color:inherit;text-underline-offset:4px}header a:hover{color:#65ebcd}
+input,select,textarea,button{
+  display:block;min-width:0;max-width:100%;min-height:42px;padding:7px 12px;
+  font:inherit;color:var(--ink);background:white;border:1px solid #7996b8;border-radius:4px;
+}
+select,button{cursor:pointer}
+#language{min-height:36px;padding:6px 9px;font-size:14px}
+select:hover,input:hover,textarea:hover{border-color:var(--blue)}
+:focus-visible{outline:3px solid #1764cd;outline-offset:3px}header :focus-visible{outline-color:#ff935a}
+section{margin-top:20px;padding:22px var(--gutter)}
+h2{font-size:20px;line-height:1.4;display:flex;align-items:center;gap:10px;margin:0}
+h2::before{content:"";width:9px;height:9px;border:1px solid #9b421e;background:#ff935a}
+#route,input,textarea{width:100%;font:15px/1.6 var(--mono)}
+.chooser{margin-top:16px}
+#route{min-height:46px;font-weight:600;background:#f5f9ff}
+#path{display:none}
+#summary{margin:8px 0 0;color:#425c79;font-size:15px}
+#fields:not(:empty){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;
+  border-top:1px solid var(--rule);margin-top:18px;padding-top:18px;
+}
+#fields label{display:block;font:600 14px/1.5 var(--mono);color:#385778;margin-bottom:6px;overflow-wrap:anywhere}
+#fields .body,#fields div:only-child{grid-column:1/-1}
+textarea{min-height:180px;resize:vertical;tab-size:2}
+input[type=file]{padding:5px}
+input::file-selector-button{font:14px/1.5 "Segoe UI",sans-serif;padding:5px 12px;color:var(--ink);background:#e6f0fe;border:0;border-radius:2px;cursor:pointer;margin-right:12px}
+#send{
+  display:flex;align-items:center;justify-content:center;gap:12px;background:var(--blue);color:white;
+  border-color:var(--ink);box-shadow:2px 2px 0 var(--ink);margin-top:20px;padding:8px 18px;font-weight:600;
+}
+#send:enabled:hover{background:#103b91}
+#send:enabled:active{transform:translate(1px,1px);box-shadow:none}
+#send:disabled{opacity:.6;cursor:default}
+.result-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#status{font:600 14px/1.5 var(--mono);overflow-wrap:anywhere;color:var(--blue)}
+#status[data-state=ok]{color:#055347;background:#d8f8ee}
+#status[data-state=error]{color:#8b301b;background:#ffebe1}
+#status:not(:empty){padding:3px 8px;border-radius:3px}
+#empty{margin:16px 0 0;border:1px dashed #adc3de;background:#f7faff;color:#506784;padding:22px 16px;text-align:center;font-size:15px}
+#reply{margin:16px 0 0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:35em;overflow:auto;font:14px/1.7 var(--mono);background:#f5f9ff;border-left:3px solid var(--blue)}
+#download{display:inline-block;color:var(--blue);font-weight:600;margin-top:16px}
+[hidden],#reply:empty{display:none!important}
+@media(max-width:760px){
+  nav{order:1;flex-basis:100%}
+  #fields:not(:empty){grid-template-columns:minmax(0,1fr)}
+  /* Keep the native selector clickable and let long endpoint names wrap on its face. */
+  .chooser{display:grid;grid-template-columns:minmax(0,1fr)}
+  #route,#path{grid-area:1/1}
+  #route{height:100%}
+  #path{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;
+    background:#f5f9ff;border:1px solid #7996b8;border-radius:4px;padding:9px 12px;
+    font:600 14px/1.6 var(--mono);overflow-wrap:anywhere;
+  }
+  #path::after{content:"";flex:none;width:6px;height:6px;border:solid var(--blue);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  #route:hover + #path{border-color:var(--blue)}
+}
+@media(max-width:520px){
+  header{padding:20px 16px;gap:12px}.identity{gap:10px}.identity svg{width:36px}
+  .eyebrow{font-size:10px;letter-spacing:.04em}h1{font-size:21px}
+  #language{font-size:13px;padding-inline:5px}nav{gap:8px 14px}
+  section{padding-block:16px}#send{width:100%}
+}
+</style>
+<main>
+  <header>
+    <div class="identity">
+      <svg viewBox="0 0 28 24" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#102a4d" d="M2 1h24v2h2v18h-2v2H2v-2H0V3h2z"/>
+        <path fill="#65ebcd" d="M2 3h24v17H2z"/>
+        <path fill="#102a4d" d="M3 7h22v12H3z"/>
+        <path fill="#174bac" d="M4 4h2v2H4zm4 0h2v2H8z"/>
+        <path fill="white" d="M6 9h2v2h2v2h2v1h-2v2H8v2H6v-2h1v-2h2v-1H7v-2H6z"/>
+        <path fill="#ff935a" d="M13 16h7v2h-7z"/>
+      </svg>
+      <div><div class="eyebrow">PERSONAL TURING TEST / <span id="local"></span></div><h1>REST API</h1></div>
+    </div>
+    <nav><a id="home" href="/">工作台</a><a href="/openapi.json">OpenAPI 3.1 JSON</a></nav>
+    <select id="language" aria-label="界面语言 / Interface language">
+      <option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option>
+    </select>
+  </header>
+  <section>
+    <h2><label id="operation" for="route">接口</label></h2>
+    <div class="chooser">
+      <select id="route" aria-describedby="summary"></select>
+      <code id="path" aria-hidden="true"></code>
+    </div>
+    <p id="summary"></p>
+    <form id="form">
+      <div id="fields"></div>
+      <button id="send" disabled>
+        <span id="sendText">发送请求</span>
+        <svg width="16" height="16" viewBox="0 0 8 8" fill="#65ebcd" aria-hidden="true">
+          <path d="M3 0h2v1h1v1h1v1h1v2H7v1H6v1H5v1H3V6h1V5H0V3h4V2H3z"/>
+        </svg>
+      </button>
+    </form>
+  </section>
+  <section>
+    <div class="result-head"><h2 id="response">响应</h2><output id="status" aria-live="polite"></output></div>
+    <p id="empty"></p><pre id="reply"></pre><a id="download" hidden>下载 ZIP</a>
+  </section>
+</main>
+<script src="/ui_language.js"></script>
 <script>
 const el=id=>document.getElementById(id);let ops=[],blobUrl;
-const inputFor=(name,labelText,parent,tag='input')=>{const x=document.createElement(tag);x.id='f-'+name;x.name=name;const label=document.createElement('label');label.htmlFor=x.id;label.textContent=labelText;parent.append(label,x);return x};
+const lang=makeLanguageControl(renderLabels);
+const t=lang.text;
+function describe(){
+  const current=ops[el('route').value];
+  if(!current)return;
+  const [zh,en]=current.op.summary.split(' / ');
+  el('summary').textContent=t(zh,en||zh);
+  el('path').textContent=current.method+' '+current.path.replaceAll('/', '\u200b/');
+}
+function renderLabels(){
+  el('local').textContent=t('本地调试','LOCAL EXPLORER');
+  el('home').textContent=t('← 工作台','← Workbench');
+  el('operation').textContent=t('接口','Operation');
+  el('sendText').textContent=t('发送请求','Send request');
+  el('response').textContent=t('响应','Response');
+  el('empty').textContent=t('发送请求后，响应会显示在这里。','Send a request to see the response here.');
+  el('download').textContent=t('下载 ZIP','Download ZIP');
+  describe();
+}
+function showStatus(text,state){
+  el('empty').hidden=true;
+  el('status').dataset.state=state;
+  el('status').textContent=text;
+}
+const inputFor=(name,labelText,parent,tag='input')=>{
+  const field=document.createElement('div');
+  if(name==='body')field.className='body';
+  const x=document.createElement(tag);x.id='f-'+name;x.name=name;
+  const label=document.createElement('label');label.htmlFor=x.id;label.textContent=labelText;
+  field.append(label,x);parent.append(field);return x;
+};
 async function boot(){const r=await fetch('/openapi.json');if(!r.ok)throw Error(r.status);const spec=await r.json();
 for(const [path,verbs] of Object.entries(spec.paths))for(const [method,op] of Object.entries(verbs)){
  ops.push({path,method:method.toUpperCase(),op});el('route').add(new Option(method.toUpperCase()+'  '+path,ops.length-1))}
-draw()}
-function draw(){const {op}=ops[el('route').value];el('summary').textContent=op.summary;
+draw();el('send').disabled=false}
+function draw(){const {op}=ops[el('route').value];describe();
 const box=el('fields');box.replaceChildren();
 for(const p of op.parameters){const input=inputFor(p.name,p.in+' · '+p.name+(p.required?' *':''),box);input.required=!!p.required}
 if(op.requestBody){const [mime,content]=Object.entries(op.requestBody.content)[0];const file=mime==='application/x-ndjson';
@@ -24,12 +183,13 @@ if(op.requestBody){const [mime,content]=Object.entries(op.requestBody.content)[0
 }
 el('route').onchange=draw;
 el('form').onsubmit=async e=>{e.preventDefault();let {path,method,op}=ops[el('route').value];const query=new URLSearchParams(),headers={};let body;
-try{el('send').disabled=true;el('download').hidden=true;if(blobUrl)URL.revokeObjectURL(blobUrl);el('reply').textContent='';el('status').textContent='…';
+try{el('send').disabled=true;el('download').hidden=true;if(blobUrl)URL.revokeObjectURL(blobUrl);el('reply').textContent='';showStatus('…','pending');
 for(const p of op.parameters){const val=el('f-'+p.name).value;if(!val)continue;if(p.in==='path')path=path.replace('{'+p.name+'}',encodeURIComponent(val));else if(p.in==='query')query.set(p.name,val);else headers[p.name]=val}
 if(op.requestBody){const mime=Object.keys(op.requestBody.content)[0];headers['Content-Type']=mime;body=mime==='application/x-ndjson'?el('f-body').files[0]:el('f-body').value}
-const r=await fetch(path+(query.size?'?'+query:''),{method,headers,body});el('status').textContent=r.status+' '+r.statusText;
+const r=await fetch(path+(query.size?'?'+query:''),{method,headers,body});showStatus(r.status+' '+r.statusText,r.ok?'ok':'error');
 if((r.headers.get('content-type')||'').includes('application/zip')){blobUrl=URL.createObjectURL(await r.blob());const a=el('download');a.href=blobUrl;a.download='apt-results.zip';a.hidden=false}
 else el('reply').textContent=JSON.stringify(await r.json(),null,2);
-}catch(err){el('status').textContent=String(err)}finally{el('send').disabled=false}};
-boot().catch(err=>{el('status').textContent=String(err);el('send').disabled=true});
+}catch(err){showStatus(String(err),'error')}finally{el('send').disabled=false}};
+renderLabels();
+boot().catch(err=>{showStatus(String(err),'error');el('send').disabled=true});
 </script></html>

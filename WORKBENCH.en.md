@@ -60,6 +60,8 @@ When you run the command, open the address printed in the terminal. The example 
 
 A project uses one author’s chapters from a single input dataset. Use the project overview to move from extraction to writing tasks and return to the same project under **My projects** after a break.
 
+On your first visit, select any of the four steps on the home page to jump to its guide. Once you have projects, the home page prioritizes work that needs your attention. Choose **Show excerpt** to check the source, then **Read chapter** to see the full text.
+
 | Project stage | Your action | When to continue |
 |---|---|---|
 | Prepare the source | Choose or drop chapter files. Check their order, author and text, then choose **Save and set up project**. Choose the author and genre and create the project. | After local E5 prepares the first candidates, the project is ready for review. |
@@ -68,6 +70,8 @@ A project uses one author’s chapters from a single input dataset. Use the proj
 | Check and download | Check the counts for passages, paragraphs, sentences, tasks and training chapters in the project overview. Choose **Download project ZIP**. | After unzipping, read `manifest.json` for totals and `task_index.jsonl` to match tasks to passages. |
 
 When a group contains several candidates, choose one under **Jump to item** and click **Locate** to go to its heading. Each passage opens in full. Choose **Read surrounding context** to check its boundaries or **Locate in full chapter** to see it in the source. Choose **Back to this item** to finish recording your decision and reason. When the group is complete, choose **Submit this group**.
+
+The progress bar counts items with both a decision and a reason. You can edit either before submission. Choose **Large text** when reading a source chapter, reviewing candidates or browsing results to enlarge the prose. Your browser remembers this preference.
 
 To inspect a sentence, open the materials reader from the project and expand **Locate in full chapter**. Personal flags and reading notes help you return to specific items. The package uses the decisions submitted during review. To explore candidate pools, use **Preview candidates only**. To produce an experiment dataset from these sources, start a reviewed project. [Project ZIP contents](README.en.md#inside-the-project-zip)
 
@@ -86,7 +90,7 @@ Other paragraphs in the window and incidental review excerpts need at least 15 l
 
 ## API
 
-To try an API call, open **Advanced tools → API explorer** in the sidebar of the running workbench. You can send a request and inspect the response there. To use the API from your own program, select **OpenAPI 3.1 JSON** at the top of the explorer for the request parameters and response formats.
+Open **API explorer** in the workbench footer to send a request and inspect the response. For the request parameters and response formats, select **OpenAPI 3.1 JSON** at the top of the explorer.
 
 The prefix is `/api/v1`. Upload raw UTF-8 JSONL bytes using `POST /datasets?name=chapters.jsonl` with `application/x-ndjson`. The maximum upload size is published at `GET /health`. Other writes expect JSON. For example:
 

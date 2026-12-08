@@ -21,6 +21,8 @@ MAX_JSON = 8 * 1024 * 1024
 ASSETS = {'/': ('workbench.html','text/html'), '/workbench_ui.js': ('workbench_ui.js','text/javascript'),
           '/workbench_projects.css': ('workbench_projects.css','text/css'),
           '/workbench_review.css': ('workbench_review.css','text/css'),
+          '/workbench_pixels.svg': ('workbench_pixels.svg','image/svg+xml'),
+          '/pixel-studio.png': ('docs/images/pixel-studio.png','image/png'),
           '/library-desk.webp': ('docs/images/library-desk.webp','image/webp'),
           '/examples/upload/chapter-01.zh.txt': ('examples/upload/chapter-01.zh.txt','text/plain'),
           '/examples/upload/chapter-01.en.txt': ('examples/upload/chapter-01.en.txt','text/plain'),

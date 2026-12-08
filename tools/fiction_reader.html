@@ -1,22 +1,93 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>小说对读 · APT-Bench</title>
+<title>小说对读 · Personal Turing Test</title>
 <style>
-:root{--ink:#242a28;--sub:#58605c;--rule:#d8d8cf;--paper:#faf9f5;--green:#195649;--rust:#8d432d;--serif:"STIX Two Text","Noto Serif SC","Songti SC",SimSun,serif;font:16px/1.65 Inter,"Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper)}
-*{box-sizing:border-box}body{margin:0}button,a,select{font:inherit}button,select{cursor:pointer}button{color:inherit}a{color:var(--green)}:focus-visible{outline:3px solid #176e9a;outline-offset:3px}
-header{background:#193b35;color:white;padding:12px clamp(16px,3vw,52px);display:flex;align-items:center;gap:16px}header b{font:600 22px Georgia,serif}header span{border-left:1px solid #78928a;padding-left:16px;color:#d5e3df;font-size:14px}
-.layout{display:grid;grid-template-columns:minmax(175px,220px) minmax(0,1fr);gap:clamp(22px,3vw,58px);max-width:1570px;margin:auto;padding:30px clamp(16px,3vw,52px) 54px}
-nav{align-self:start;position:sticky;top:18px}nav h2{font-weight:550;font-size:15px;margin:0 0 16px}.item{display:block;text-decoration:none;color:inherit;border-top:1px solid var(--rule);padding:12px 10px 14px 14px;border-left:3px solid transparent}.item:hover{background:#eeeee7}.item[aria-current=true]{border-left-color:var(--green);background:#e7eee7}.item small{display:block;color:var(--sub);font:13px/1.55 Inter,"Microsoft YaHei",sans-serif}.item strong{display:block;margin-top:4px;font:600 17px/1.6 var(--serif)}#mobile{display:none;width:100%;padding:8px;background:white;color:var(--ink);border:1px solid var(--rule)}
-main{min-width:0}h1{font:650 clamp(27px,3vw,45px)/1.22 var(--serif);margin:0 0 10px}.meta{color:var(--sub);font-size:14px}.switcher{display:flex;gap:24px;border-bottom:1px solid #b8c4bc;margin:22px 0 22px}.switcher button{background:transparent;border:0;border-bottom:3px solid transparent;padding:6px 2px 8px;font-size:16px}.switcher [aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:700}
-h2,h3,p{margin:0}.pair{margin:0 0 20px;background:#fff;border:1px solid var(--rule);border-radius:6px;overflow:hidden}.pairhead{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);padding:10px 18px}.pairhead h2,.fullhead{font:650 20px/1.45 var(--serif)}.locate{background:transparent;border:0;color:var(--green);text-decoration:underline;text-underline-offset:4px;font-size:14px;padding:4px}.columns{display:grid;grid-template-columns:1fr 1fr}.cell{min-width:0;padding:16px 20px}.columns>.cell+.cell{border-left:1px solid var(--rule)}.source{color:var(--green)}.draft{color:var(--rust)}.kicker{font-size:14px;letter-spacing:.06em;display:flex;align-items:center;gap:8px;margin-bottom:8px}.kicker:before{content:"";height:3px;width:19px;background:currentColor}.quote,.body{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.85 var(--serif);margin:0}.note{background:#efefe9;padding:10px 20px;line-height:1.7}.note b{margin-right:9px;color:#475b51;font-size:14px}.full .cell{background:white;border-top:3px solid var(--green)}.full .cell+.cell{border-top-color:var(--rust)}.count{margin-left:auto;color:var(--sub);font-size:13px;letter-spacing:0}.body{height:clamp(360px,62vh,800px);overflow:auto;scrollbar-gutter:stable;padding:2px 10px 28px 0}.body mark{background:#f0e9bc;color:inherit;border-radius:2px}.body mark.selected{background:#ffdc78;text-decoration:underline;text-decoration-color:#926600;text-underline-offset:4px}.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}.tools span{font-size:14px;color:var(--sub)}.jump{background:white;border:1px solid #abbab0;border-radius:4px;padding:4px 10px;font-size:14px}.jump[aria-pressed=true]{background:#254d43;color:white}.overall{margin-top:18px;border-left:3px solid #a9afa1;padding:4px 16px;max-width:86ch}.overall h2{font-size:16px;margin-bottom:4px}.task{max-width:82ch;margin:0}.task dt{margin-top:18px;font-weight:700;color:var(--green)}.task dd{margin:5px 0 0}.task ol{margin:0;padding-left:1.4em}[hidden]{display:none!important}
-@media(max-width:850px){.layout{display:block;padding-top:16px}nav{position:static;margin-bottom:20px}nav h2,#items{display:none}#mobile{display:block}}
-@media(max-width:650px){.columns{grid-template-columns:1fr}.columns>.cell+.cell{border-left:0;border-top:1px solid var(--rule)}.cell{padding:12px 15px}.full .cell+.cell{border-top:3px solid var(--rust)}.body{height:33vh;min-height:160px}.switcher{gap:20px;margin:16px 0}.quote,.body{font-size:18px}.pairhead{padding:8px 14px}.note{padding:10px 14px}}
+:root{
+  color-scheme:light;--ink:#102a4d;--sub:#495f7a;--line:#b1c5dc;--blue:#184eb7;--teal:#086b63;
+  --serif:Georgia,"Noto Serif SC","Songti SC",SimSun,serif;
+  font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);
+}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(90deg,#4671a50c 1px,transparent 1px),linear-gradient(#4671a50c 1px,transparent 1px),#f1f6fc;background-size:24px 24px}
+header{display:flex;align-items:center;gap:16px;min-height:72px;padding:12px clamp(16px,4vw,64px);background:white;border-bottom:2px solid var(--ink)}
+header b{display:flex;align-items:center;gap:10px;font:800 clamp(17px,1.5vw,21px)/1.15 "Segoe UI",Arial,sans-serif;letter-spacing:-.04em}
+header b::before{content:"";width:38px;height:38px;flex:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20fill%3D%22%23102749%22%20d%3D%22M4%201h24v2h2v22h-2v2h-6v2h4v2H6v-2h4v-2H4v-2H2V3h2z%22%2F%3E%3Cpath%20fill%3D%22%234989ff%22%20d%3D%22M4%203h24v22H4z%22%2F%3E%3Cpath%20fill%3D%22%23d2e9ff%22%20d%3D%22M4%203h22v2H6v17H4z%22%2F%3E%3Cpath%20fill%3D%22%231f55c5%22%20d%3D%22M26%205h2v20H6v-2h20zM12%2027h8v2h-8z%22%2F%3E%3Cpath%20fill%3D%22%23092949%22%20d%3D%22M7%206h18v14H7z%22%2F%3E%3Cpath%20fill%3D%22%2378ffe0%22%20d%3D%22M10%209h2v5h-2zm10%200h2v5h-2zm-7%205h2v1h2v-1h2v2h-2v1h-2v-1h-2z%22%2F%3E%3Cpath%20fill%3D%22%23ffc25b%22%20d%3D%22M21%2021h4v2h-4z%22%2F%3E%3Cpath%20fill%3D%22%23c3dfff%22%20d%3D%22M7%2021h9v1H7z%22%2F%3E%3C%2Fsvg%3E")}
+button,select{font:inherit;color:inherit;cursor:pointer;background:white;max-width:100%;min-height:42px;border:1px solid #738fb1;border-radius:4px;padding:6px 12px}
+button{box-shadow:0 2px #d2deef;font-weight:600;overflow-wrap:anywhere}
+button:hover,select:hover{background:#edf4ff;border-color:var(--blue)}
+button[aria-pressed=true]{background:var(--blue);border-color:#103672;color:white;box-shadow:2px 3px #0d2852}
+button:active{transform:translate(1px,2px);box-shadow:none}
+:focus-visible{outline:3px solid #1275ec;outline-offset:3px}
+#language{margin-left:auto;min-height:36px;padding:4px 6px;border-color:transparent;font-size:14px}
+h1{display:flex;align-items:center;gap:.42em;margin:0 0 8px;font:750 clamp(26px,2.5vw,38px)/1.3 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:-.03em}
+h1::before{content:"";flex:none;width:.31em;height:.9em;background:var(--blue);box-shadow:inset 0 -.23em #50e2c1}
+main{min-width:0;overflow-wrap:anywhere}
+.body,.quote{white-space:pre-wrap;overflow-wrap:anywhere;font:19px/1.9 var(--serif);color:#162e4c}
+::selection{background:#c2e8ed;color:#092949}
+@media(max-width:650px){
+  header{min-height:58px;padding:10px 14px;gap:7px;flex-wrap:wrap}
+  header b{gap:6px;font-size:16px}
+  header b::before{width:27px;height:27px}
+  #language{font-size:13px;padding-inline:3px}
+  .body,.quote{font-size:18px;line-height:1.82}
+  button{font-size:14px;padding-inline:9px}
+}
+header span{border-left:1px solid var(--line);padding-left:16px;color:var(--sub);font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr);gap:clamp(22px,2.5vw,42px);max-width:1570px;margin:auto;padding:32px clamp(16px,4vw,64px) 54px}
+h2,h3,p{margin:0}
+nav,.pair,.full,.task,.overall{background:white;border:1px solid #93afcf;border-radius:4px;box-shadow:2px 3px #d3dfef}
+nav{position:sticky;align-self:start;top:18px;max-height:calc(100vh - 36px);overflow:auto;overflow-wrap:anywhere}
+nav h2{font-size:16px;padding:13px 16px}
+.item{display:block;text-decoration:none;color:inherit;border-top:1px solid var(--line);padding:12px 16px}
+.item:hover{background:#f1f6fc}
+.item[aria-current=true]{background:#e3efff;box-shadow:inset 4px 0 var(--blue)}
+.item small{display:block;color:var(--sub);font-size:13px}
+.item strong{display:block;margin-top:4px;font-size:16px}
+#mobile{display:none;width:100%}
+.meta,.tools span,.count{font-size:14px;color:var(--sub)}
+.switcher,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.switcher{margin:21px 0}
+.tools{margin-bottom:16px}
+.jump,.locate{font-size:14px;min-height:36px}
+.locate{color:var(--blue);flex:none}
+.pair{margin:0 0 20px;overflow:hidden}
+.pairhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#f5f9ff;border-bottom:1px solid var(--line);padding:12px 20px}
+.pairhead h2{font-size:18px}
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cell{min-width:0;padding:18px 22px}
+.columns>.cell+.cell{border-left:1px solid var(--line)}
+.source{color:var(--blue)}.draft{color:var(--teal)}
+.kicker{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;margin-bottom:10px}
+.kicker::before{content:"";height:9px;width:9px;background:currentColor}
+.quote,.body{margin:0}
+.note{background:#eff6ff;padding:14px 20px;line-height:1.75}
+.note b{margin-right:10px;color:var(--blue);font-size:14px}
+.count{margin-left:auto;font-size:13px;font-weight:400}
+.body{height:clamp(360px,62vh,800px);overflow:auto;scrollbar-gutter:stable;padding:2px 10px 28px 0}
+.body mark{background:#cceeea;color:inherit}
+.body mark.selected{background:#ffdf99;text-decoration:underline;text-decoration-color:#875b00;text-underline-offset:4px}
+.overall,.task{margin:18px 0 0;padding:18px 22px;max-width:86ch}
+.overall h2{font-size:16px;margin-bottom:4px}
+.task dt{font-weight:700;color:var(--blue)}.task dd+dt{margin-top:18px}
+.task dd{margin:5px 0 0}.task ol{margin:0;padding-left:1.4em}
+[hidden]{display:none!important}
+@media(max-width:900px){
+  .layout{display:block;padding-top:18px}
+  nav{position:static;margin-bottom:20px;border:0;box-shadow:none;overflow:visible}
+  nav h2,#items{display:none}#mobile{display:block}
+}
+@media(max-width:680px){
+  header span{order:3;width:100%;border:0;padding:0;font-size:13px}
+  .columns{grid-template-columns:1fr}.columns>.cell+.cell{border-left:0;border-top:1px solid var(--line)}
+  .cell,.overall,.task{padding:14px 16px}.pairhead,.note{padding:12px 16px}
+  .body{height:33vh;min-height:160px}.switcher{gap:8px;margin:16px 0}
+  .switcher button{flex:1 1 0;line-height:1.35;padding:7px 4px;min-width:0}
+}
 </style>
 <style>
-#language{margin-left:auto;color:var(--ink);background:white;border-radius:4px;padding:4px 9px}
-header{flex-wrap:wrap}.switcher{flex-wrap:wrap}.body:focus-visible{outline-offset:0}
+.body:focus-visible{outline-offset:0}
 </style>
-<header><b>APT-Bench</b><span id="brand">小说对读</span>
+<header><b>Personal Turing Test</b><span id="brand">小说对读</span>
 <select id="language" aria-label="界面语言 / Interface language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select></header>
 <div class="layout"><nav id="nav"><h2 id="navTitle">对读篇目</h2><div id="items"></div><select id="mobile"></select></nav>
 <main><h1 id="title"></h1><p id="origin" class="meta"></p><div class="switcher" id="modes" role="group">
@@ -90,7 +161,7 @@ function task(){const list=el('dl','task');
   for(const [key,val] of Object.entries(item.task)){const dd=el('dd');if(Array.isArray(val)){const ol=el('ol');val.forEach(x=>ol.append(el('li','',x)));dd.append(ol);}else dd.textContent=val;list.append(el('dt','',t(...fields[key])),dd);}get('view').append(list);
 }
 function render(){
-  get('brand').textContent=t('小说对读','Fiction comparison');document.title=get('brand').textContent+' · APT-Bench';
+  get('brand').textContent=t('小说对读','Fiction comparison');document.title=get('brand').textContent+' · Personal Turing Test';
   get('navTitle').textContent=t('对读篇目','Works');get('nav').setAttribute('aria-label',get('navTitle').textContent);
   get('mobile').setAttribute('aria-label',t('选择篇目','Choose a work'));
   get('modes').setAttribute('aria-label',t('阅读方式','Reading mode'));

@@ -1,10 +1,14 @@
 # Personal Turing Test Corpus Workbench
 
-Turn an author’s scholarly writing, fiction or personal essays into a dataset for completion and writing experiments. Import chapters, review passages, paragraphs and sentences in context, then create writing tasks from the accepted passages. Download **one project ZIP** containing the materials, their sources, the remaining text and whole chapters held back for training. The workbench runs locally and opens in your browser.
+How would a model fill in a sentence missing from a paragraph? Given only a writing brief, how would it reconstruct an entire passage?
 
-[Quick start](#quick-start) · [Download the workbench](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip) · [Inside the project ZIP](#inside-the-project-zip) · [Reviewed extraction](#reviewed-extraction) · [Writing tasks](#writing-tasks) · [Connect a model](#connect-a-model) · [Documentation](#documentation) · [中文](README.md)
+Personal Turing Test turns scholarly writing, fiction and essays into **datasets for completion and writing experiments**. Import one author’s chapters, select passages, paragraphs and sentences, then create writing tasks for accepted passages. The workbench runs locally in your browser and delivers one ZIP with links back to the source chapters.
 
-![Project overview showing progress, counts for each type of material and the available next action.](docs/images/project-en.png)
+**[Download source](https://github.com/SPZ2025/Personal-Turing-Test-Tool/archive/refs/heads/main.zip)** · [Quick start](#quick-start) · [Try the sample](#try-the-sample) · [Bring your own book](#bring-your-own-book) · [Inside the ZIP](#inside-the-project-zip) · [Documentation](#documentation) · [中文](README.md)
+
+![The first visit offers a text import, a three-chapter sample and four illustrated links to the guide.](docs/images/library-en.png)
+
+> **First visit?** The images on GitHub are screenshots. Download and extract the project, start the local server using the instructions below, then choose **Try a sample** in your browser. You can review the bundled chapters by hand without an API key.
 
 ## Quick start
 
@@ -50,22 +54,36 @@ Open the address printed in the terminal and keep the terminal open while you wo
 
 ### Try the sample
 
-![The project home page offers a three-chapter sample and an entry point for importing your own source text.](docs/images/library-en.png)
+Choose **English** or **中文** in the top right, then **Try a sample**. The workbench loads three chapters in the selected language. If you already have projects, choose **Import text → Use a sample text**. On the welcome page, each illustrated step opens the corresponding section of the guide.
 
-1. **Create a project.** On your first visit to **My projects**, choose **Try a sample** to load three chapters in the interface language. If you already have projects, choose **Import text** and then **Use a sample text**. Check the author, genre and instruction language, then choose **Create project**. To work with your own book, select your files on the import page.
-2. **Review the materials.** The project overview shows the current stage and the next action. Choose **Review materials** when the candidates are ready. Read each group in context and submit your decisions, or run the group with a connected model. [What to look for](#reviewed-extraction)
-3. **Create writing tasks.** Return to the same project and choose **Create tasks for all passages**. Complete the analysis, construction and review steps using a connected model or responses prepared from the issued instructions. Every approved task links back to its source passage. [Connect a model](#connect-a-model)
-4. **Download the project ZIP.** Check the final counts, then choose **Download project ZIP**. If no passages qualified, the project can be downloaded with empty passage and task files. The archive includes the actual paragraph and sentence results and the remaining source text.
+| Your goal | What to choose on **Set up project** | What you get |
+|---|---|---|
+| Inspect the splits | Open **Advanced options**, check **Preview candidates only**, then choose **Generate preview**. | Three independent candidate lists to browse alongside the source. You can reuse the same text for a reviewed project later. |
+| Build a complete dataset | Keep the defaults and check **Author** and **Text type**. Open **Selection options** to change **Review language** if needed. Choose **Create project**. | Review each group, create writing tasks and download one project ZIP. |
+
+**For a reviewed project, the main button on the overview shows what to do next.**
+
+1. **Review materials.** Read the candidates in context. [Review by hand](#reviewed-extraction), [connect a model](#connect-a-model) or import an independent reviewer’s response.
+2. **Create tasks.** If any passages qualify, choose **Create tasks for all passages**. Use a model or independent responses to complete analysis, task construction and review. [See examples for both text types](#writing-tasks)
+3. **Download ZIP.** Check the actual counts, then choose **Download project ZIP**. If no passages qualify, the workbench skips task creation and includes empty passage and task files alongside the other results.
+
+Return to **My projects** to resume. To check which work you’re looking at, choose **Show excerpt → Read chapter**. To reuse an imported work, select it in **Source library** and choose **Create project from this source**.
 
 ### Inside the project ZIP
+
+![A completed fiction project with counts for all five categories and a single download button.](docs/images/project-en.png)
+
+Start with `manifest.json` to check the counts. To find the original passage for a writing task, look up its `passage_id` in `task_index.jsonl` and match it to `sample_id` in `passages.jsonl`.
 
 | What you want | Files | How they relate |
 |---|---|---|
 | Passages, paragraphs and sentences | `passages.jsonl`, `paragraphs.jsonl`, `sentences.jsonl` | Each record is an accepted target. Use `unit_id` to find the source chapter and `source_spans` to reconstruct the target. Paragraphs include their parent context and sentences include their original paragraph. |
 | Writing tasks | `tasks.jsonl`, `task_index.jsonl` | The first holds approved tasks. In the index, `task_line` is the one-based line number in `tasks.jsonl`, and `passage_id` matches the `sample_id` in `passages.jsonl`. |
-| Remaining text | `remaining_text.jsonl` | Contains each nonblank stretch left after subtracting the three types of targets from the original chapters, with source positions. These stretches can include context shown during review. |
+| Remaining text | `remaining_text.jsonl` | Nonblank stretches and their source positions after subtracting the three types of targets. These can include context shown during review and whole chapters held back for training. |
 | Whole chapters held back for training | `training_reserve.jsonl` | Contains chapters outside the extraction window that passed the duplicate checks. Use this file when you need material held back for RAG or LoRA. |
 | Original chapters and inventory | `source_units.jsonl`, `manifest.json` | The chapter file contains the selected author’s full chapters from this input. The manifest lists actual counts and the IDs of passages without an approved task. |
+
+> **For an independent RAG or LoRA corpus, use `training_reserve.jsonl` on its own.** Concatenating it with `remaining_text.jsonl` would duplicate the reserved chapters.
 
 ## Bring your own book
 
@@ -75,7 +93,7 @@ Under **Import text → Choose files**, choose or drop chapters from one work by
 
 ![The second chapter, The missing returns, is selected for a preview alongside the work title and author.](docs/images/import-en.png)
 
-Check the author. Choose **Academic and argumentative** to preserve a line of reasoning. Choose **Fiction and narrative** for scenes, character actions or an observer’s experiences in a personal essay. Select **Create project**. The advanced **Preview candidates only** option produces three independent lists. Use a reviewed project to make the final ZIP.
+Check the author. Choose **Academic and argumentative** to preserve a line of reasoning. Choose **Fiction and narrative** for scenes, character actions or an observer’s experiences in a personal essay. Select **Create project** to begin extraction.
 
 For every 500,000 source tokens by an author, the workbench targets 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The source and the review decisions determine the final counts. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
 
@@ -92,14 +110,18 @@ A project first uses local E5 to prepare passage candidates. When the overview s
 **Review a group by hand**
 
 1. **Find the candidate.** When a group has several items, pick one under **Jump to item** and click **Locate**. The page scrolls to that candidate’s heading. For a single item, scroll straight to the text.
-2. **Read it in context.** Each passage opens in full. Expand **Read surrounding context** to see the text immediately before and after it. For a wider view, choose **Locate in full chapter**, then **Back to this item** to continue with your draft decision.
-3. **Submit the group.** Mark each passage or paragraph **Keep** or **Exclude**. For sentences, select the ones that qualify or choose **None of these candidates qualifies**. Give a reason for each decision. The **Decisions filled in** counter tracks your progress. When every item is filled in, choose **Submit this group**.
+2. **Read in context.** Each passage opens in full. Choose **Large text** to enlarge the prose. Your browser remembers the setting. Expand **Read surrounding context** to check the boundaries or choose **Locate in full chapter** to see the highlighted text. Choose **Back to this item** to return.
+3. **Submit the group.** Mark each passage or paragraph **Keep** or **Exclude**. For sentences, select the ones that qualify or choose **None of these candidates qualifies**. The progress bar counts an item only when you have entered **both a decision and a reason**. When the group is complete, choose **Submit this group**.
 
 ![Manual passage review. The item selector and Locate button sit above the candidate text and the form for recording a decision and its reason.](docs/images/boundary-en.png)
 
 On the same page, choose **Use model** and run the current step to send the group to your model, or choose **External response** to import an independent reviewer’s answer. Switching methods keeps the decisions and reasons you have typed on the page. [Connect a model](#connect-a-model)
 
-Return to **My projects** to continue after a break. Decisions submitted during corpus review determine which materials go into the ZIP. You can later add personal flags and reading notes without changing the project’s output.
+Return to **My projects** to continue after a break. **Submit a completed group before refreshing or closing the page** to avoid losing draft decisions. You can later add personal flags and reading notes without changing the project’s output.
+
+![The selected sentence is highlighted in its original paragraph in the reading view.](docs/images/review-en.png)
+
+*In the bundled example, a librarian tests whether wooden rests protect old newspapers. Cover the selected sentence and read the lines on either side. What do they tell you about how the comparison was set up?* [Read the original chapter](examples/upload/The%20newspaper%20rests.txt)
 
 ## Writing tasks
 
@@ -110,15 +132,11 @@ If any passages were accepted, select **Create tasks for all passages** on the p
 | Academic and argumentative | The central question and the relationships behind it. The writer chooses the evidence and conclusion. | [Measuring the impact of Sunday opening hours](tools/argument_aware/README.en.md) |
 | Fiction and narrative | Characters, actions and who knows what. The writer supplies the dialogue and description. | [A letter at the landing](fiction_method.en.md) |
 
-![A sentence selected from the newspaper-rests chapter in the English review workspace](docs/images/review-en.png)
-
-*In the bundled example, a librarian tests whether wooden rests protect old newspapers. Cover the selected sentence and read the lines on either side. What do they tell you about how the comparison was set up?* [Read the original chapter](examples/upload/The%20newspaper%20rests.txt)
-
 ## Connect a model
 
 To have a model review candidates or create writing tasks, choose **Use model** on the review or writing-task page, then open **Review and writing model settings**. The local E5 model handles segmentation and token counts. Manual reviews and external responses can proceed without a model connection.
 
-1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://model.example:8080/v1` shows `http://model.example:8080/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
+1. **Enter the service address.** Paste your provider’s `/v1` base URL or its full Chat Completions endpoint. For example, entering `http://gateway.example:8123/team/v1` shows `http://gateway.example:8123/team/v1/chat/completions` under **Endpoint used for execution**. Your port and path prefix are preserved.
 2. **Enter the model name and save.** Use the model name served by the provider and supply an access key if required. For remote HTTP, select the confirmation box if you accept sending the key and batch contents in plain text. Choose **Save connection**. The settings heading now shows **(saved)**. Enter the settings again after restarting the local service.
 3. **Choose how much to run.** **Run this step with the model** sends the current job. During task generation, **Run remaining writing steps** sends successive jobs, including revisions, while the page stays open. Select **Pause after this step** to stop. [Troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
 

@@ -1,30 +1,115 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>APT-Bench · 语料阅览</title>
+<meta name="theme-color" content="#174bac">
+<title>Personal Turing Test · 语料阅览</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#253933;font:16px/1.65 system-ui,sans-serif}
-main{max-width:900px;margin:4vh auto;padding:0 clamp(16px,4vw,36px)}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:2px solid #325b4b}
-h1{font:500 clamp(26px,4vw,40px)/1.3 Georgia,serif;margin:.3em 0}a{color:#275844}
-nav,footer,form{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
-button,input,select{font:inherit;color:inherit;border:1px solid #81938a;border-radius:4px;padding:5px 12px;background:#fff}
-button,select,summary{cursor:pointer}button[aria-pressed=true]{background:#254f40;color:white}
-button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #176e9a;outline-offset:3px}
-input[type=search]{flex:1;min-width:min(230px,100%)}article{background:white;padding:clamp(18px,4vw,38px);border-top:3px solid #b7956e}
-pre{font:18px/1.9 Georgia,"Songti SC",serif;white-space:pre-wrap;overflow-wrap:anywhere}
-small,summary{color:#476455}small{overflow-wrap:anywhere}footer{justify-content:space-between}[hidden]{display:none!important}
+:root{
+  color-scheme:light;--ink:#102a4d;--blue:#174bac;--paper:#f1f6fc;--rule:#b8cce4;
+  --mono:"Cascadia Mono",Consolas,monospace;--gutter:clamp(16px,3vw,30px);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;color:var(--ink);font:16px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background-color:var(--paper);
+  background-image:linear-gradient(#174bac0c 1px,transparent 1px),linear-gradient(90deg,#174bac0c 1px,transparent 1px);
+  background-size:24px 24px;
+}
+main{max-width:990px;margin:auto;padding:clamp(14px,4vw,44px) clamp(14px,3vw,28px)}
+header,article,.tools{border:1px solid var(--ink);border-radius:5px;background:white;box-shadow:3px 3px 0 #b5cbe6}
+header{
+  position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:14px 22px;
+  padding:24px max(22px,var(--gutter));margin-bottom:20px;background-color:var(--blue);color:white;
+  background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);
+  background-size:20px 20px;box-shadow:3px 3px 0 var(--ink);
+}
+header::before,header::after{
+  content:"";position:absolute;width:11px;height:11px;
+  background:linear-gradient(#b7d8ff 0 0) center/100% 1px no-repeat,linear-gradient(#b7d8ff 0 0) center/1px 100% no-repeat;
+}
+header::before{top:6px;left:6px}header::after{right:6px;bottom:6px}
+.identity{display:flex;align-items:center;gap:16px;margin-right:auto}
+.identity svg{width:54px;flex:none}
+.eyebrow{color:#65ebcd;font:700 12px/1.5 var(--mono);letter-spacing:.09em}
+h1{font-size:clamp(24px,4vw,32px);line-height:1.25;margin:4px 0 0}
+#promptLink{margin:0;font-size:14px}a{color:inherit;text-underline-offset:4px}a:hover{color:#65ebcd}
+button,input,select{
+  min-width:0;min-height:42px;border:1px solid #7996b8;border-radius:4px;
+  padding:7px 14px;color:inherit;font:inherit;background:white;
+}
+select{min-height:36px;padding:6px 9px;color:var(--ink);font-size:14px}
+button,select,summary{cursor:pointer}button{font-weight:600}
+button:enabled:hover,select:hover{background:#e8f2ff;border-color:var(--blue)}
+button:disabled{background:#edf3fa;color:#586f89;border-color:var(--rule);cursor:default}
+:focus-visible{outline:3px solid #1764cd;outline-offset:3px}header :focus-visible{outline-color:#ff935a}
+form,nav,footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+form{padding:20px var(--gutter)}label{font-weight:650;margin-right:4px}
+input[type=search]{flex:1;width:100%;padding-left:12px}input::placeholder{color:#5b7088}
+#find{background:var(--blue);color:white;border-color:var(--ink);box-shadow:2px 2px 0 var(--ink);padding-inline:22px}
+#find:hover{background:#103b91}
+button:enabled:active,#find:active{transform:translate(1px,1px);box-shadow:none}
+nav{padding:0 var(--gutter);gap:4px 10px;border-top:1px solid var(--rule);background:#f5f9ff;border-radius:0 0 5px 5px}
+nav button{position:relative;display:flex;align-items:center;gap:10px;padding:11px 14px;border:0;background:none;color:#47607e;border-radius:0}
+nav button[aria-pressed=true]{background:#e0ecff;color:var(--blue);box-shadow:inset 0 -3px var(--blue)}
+.count{padding:2px 6px;border-radius:3px;background:#dfe9f6;color:#344f71;font:600 14px/1.3 var(--mono)}
+[aria-pressed=true] .count{background:var(--blue);color:white}
+article{margin-top:20px}
+#info{display:block;padding:14px var(--gutter);border-bottom:1px solid var(--rule);overflow-wrap:anywhere;color:#3e5878;font:14px/1.65 var(--mono)}
+#info::before{content:"";display:inline-block;width:8px;height:8px;background:#ff935a;border:1px solid #9b421e;margin-right:10px}
+#info:empty,[hidden]{display:none!important}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:18px/1.95 Georgia,"Songti SC","SimSun",serif}
+#target{padding:clamp(20px,4vw,38px) var(--gutter);min-height:10rem;max-width:78ch;margin:auto}
+#target:lang(zh){max-width:46em}
+details{border-top:1px dashed #92aed0;padding:0 var(--gutter)}
+summary{color:var(--blue);font-weight:600;padding:14px 0}summary:hover{text-decoration:underline;text-underline-offset:4px}
+#background{margin-bottom:22px;background:#f4f8fe;padding:12px 18px;border-left:3px solid var(--blue);font-size:17px}
+footer{justify-content:space-between;margin:20px 0}
+#position{font:600 15px/1.4 var(--mono);color:#314e75}
+#prev::before{content:"←";margin-right:8px}#next::after{content:"→";margin-left:8px}
+@media(max-width:720px){
+  #promptLink{order:1;flex-basis:100%}
+  form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+  label{grid-column:1/-1;font-size:14px}
+  button,#find{padding-inline:11px;font-size:15px}
+  nav{padding:0;gap:0}nav button{flex:1;justify-content:center;padding:10px 5px;gap:5px;flex-wrap:wrap;font-size:14px}
+  .count{font-size:13px}
+}
+@media(max-width:520px){
+  header{padding:20px 16px;gap:10px}.identity{gap:10px}.identity svg{width:36px}
+  .eyebrow{font-size:10px;letter-spacing:.04em}h1{font-size:21px}
+  select{font-size:13px;padding-inline:5px}
+  form{grid-template-columns:1fr 1fr;padding-block:14px}input[type=search]{grid-column:1/-1}
+  nav button{flex-direction:column;gap:4px;font-size:13px}
+  #prev::before,#next::after{content:none}
+  footer{gap:6px}#position{font-size:14px}
+}
+@media(max-width:360px){
+  header{padding:18px 14px;column-gap:6px}.identity{gap:7px}.identity svg{width:28px}
+  h1{font-size:18px}input[type=search]::placeholder{font-size:14px}
+}
 </style>
 <main>
-  <header><h1 id="title">APT-Bench · 语料阅览</h1>
+  <header>
+    <div class="identity">
+      <svg viewBox="0 0 28 24" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#102a4d" d="M0 4h3V1h8v1h2v1h2V2h2V1h8v3h3v17H17v2h-6v-2H0z"/>
+        <path fill="#65ebcd" d="M1 5h2v12h8v1h2v2h-2v-1H1zm26 0h-2v12h-8v1h-2v2h2v-1h10z"/>
+        <path fill="white" d="M4 3h7v1h2v12h-2v-1H4zm20 0h-7v1h-2v12h2v-1h7z"/>
+        <path fill="#5999e5" d="M6 6h5v1H6zm0 3h5v1H6zm0 3h3v1H6zm11-3h5v1h-5zm0 3h5v1h-5z"/>
+        <path fill="#ff935a" d="M19 1h3v7h-1V7h-1v1h-1z"/>
+      </svg>
+      <div><div class="eyebrow">PERSONAL TURING TEST / <span id="access"></span></div><h1 id="title">语料阅览</h1></div>
+    </div>
+    <p id="promptLink" hidden><a id="catalog" href="/prompts"></a></p>
     <select id="language" aria-label="界面语言 / Interface language"><option lang="zh-CN" value="zh">中文</option><option lang="en" value="en">English</option></select>
   </header>
-  <p id="promptLink" hidden><a id="catalog" href="/prompts"></a></p>
-  <form id="search" role="search">
-    <label id="queryLabel" for="query"></label><input type="search" id="query">
-    <button id="find" type="submit"></button><button id="clear" type="button"></button>
-  </form>
-  <nav id="tabs"></nav>
+  <div class="tools">
+    <form id="search" role="search">
+      <label id="queryLabel" for="query"></label><input type="search" id="query">
+      <button id="find" type="submit"></button><button id="clear" type="button"></button>
+    </form>
+    <nav id="tabs"></nav>
+  </div>
   <article aria-labelledby="title">
     <small id="info"></small><pre id="target"></pre>
     <details id="context" hidden><summary id="summary"></summary><pre id="background"></pre></details>
@@ -51,7 +136,9 @@ for (const k of Object.keys(kinds)) {
   el('tabs').append(button);
 }
 function render() {
-  document.title = el('title').textContent = 'APT-Bench · ' + t('语料阅览','Corpus browser');
+  el('title').textContent = t('语料阅览','Corpus browser');
+  document.title = 'Personal Turing Test · ' + el('title').textContent;
+  el('access').textContent = t('只读','READ ONLY');
   el('catalog').textContent = t('查看生产提示词与批注 →','Open prompts and annotations →');
   el('catalog').href = '/prompts?lang=' + lang.code;
   el('queryLabel').textContent = t('查找样本','Find samples');
@@ -61,7 +148,10 @@ function render() {
   el('tabs').setAttribute('aria-label',t('语料类型','Sample type'));
   for (const b of el('tabs').children) {
     const k = b.dataset.kind;
-    b.textContent = t(...kinds[k]) + ' ' + (counts[k] ?? '…');
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = counts[k] ?? '…';
+    b.replaceChildren(t(...kinds[k]) + ' ',count);
     b.setAttribute('aria-pressed', String(k === kind));
   }
   el('prev').textContent = t('上一条','Previous');

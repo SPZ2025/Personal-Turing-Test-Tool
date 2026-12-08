@@ -6,6 +6,9 @@
   const enc = encodeURIComponent;
   const drafts = new Map();
   const noteDrafts = new Map();
+  // Only the display preference is kept in the browser. Text and answers stay in the workspace.
+  const typePreference='ptt-large-prose';
+  try { workspace.classList.toggle('large-prose',localStorage.getItem(typePreference)==='yes'); } catch {}
   let current;
 
   function refreshLanguage() {
@@ -28,6 +31,16 @@
     return n;
   }
   const T = (zh, en) => bilingual(node('span'), zh, en);
+  function pixel(name) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns,'svg');
+    const use = document.createElementNS(ns,'use');
+    use.setAttribute('href','/workbench_pixels.svg#'+name);
+    icon.setAttribute('class','pixel');
+    icon.setAttribute('aria-hidden','true');
+    icon.append(use);
+    return icon;
+  }
   const stack = (...children) => node('div', 'stack', ...children);
   const panel = (...children) => node('section', 'panel stack', ...children);
   const actions = (...children) => node('div', 'actions', ...children);
@@ -90,6 +103,23 @@
     const children = content.filter(child => child != null);
     if (ctx.flowStep != null) children.unshift(workflowStrip(ctx.flowStep));
     workspace.replaceChildren(...children);
+    const top=workspace.querySelector('.topline');
+    if(top&&workspace.querySelector('.review-workspace, .desk-reader, .library-chapter')){
+      const size=button(T('大字阅读','Large text'));
+      size.className='type-toggle';
+      const glyph=node('span','type-glyph','Aa');
+      glyph.setAttribute('aria-hidden','true');
+      size.prepend(glyph);
+      size.setAttribute('aria-pressed',String(workspace.classList.contains('large-prose')));
+      size.onclick=()=>{
+        const large=workspace.classList.toggle('large-prose');
+        size.setAttribute('aria-pressed',String(large));
+        try {localStorage.setItem(typePreference,large?'yes':'no');} catch {}
+      };
+      const existing=top.lastElementChild;
+      if(existing.tagName==='H1')top.append(size);
+      else top.append(actions(size,existing));
+    }
     refreshLanguage();
     if (ctx.focus) {
       workspace.querySelector('h1')?.focus({preventScroll:true});
@@ -186,11 +216,46 @@
   const readerSteps=[
     ['导入原文','Import text'],['审核语料','Review materials'],['篇幅构题','Create tasks'],['下载成果包','Download ZIP']
   ];
+  const stepArt=['import','inspect','pencil','parcel'];
+  function processMap(desk) {
+    const hints=[
+      ['上传章节文件，或粘贴单章正文。','Upload chapters or paste a single text.'],
+      ['依次挑选篇幅、段落和句子。','Select passages, paragraphs and sentences.'],
+      ['为入选的篇幅生成写作任务。','Create a writing task for each selected passage.'],
+      ['一次获取成果与剩余语料。','Get all results and unused text in one ZIP.']
+    ];
+    const steps=node('ol','process-map');
+    const hint=node('span','drawing-label');
+    hint.hidden=true;
+    hint.setAttribute('aria-hidden','true');
+    desk.append(hint);
+    readerSteps.forEach(([zh,en],i)=>{
+      const title=node('span','process-title',T(zh,en),pixel('arrow'));
+      const illustration=node('span','process-illustration',pixel(stepArt[i]));
+      const step=link(node('div','process-card',
+        node('div','process-top',illustration,node('span','process-num','0'+(i+1))),
+        title,node('span','process-description',T(...hints[i]))),href(['guide'],{step:i+1}),'process-link');
+      const showPart=()=>{
+        hint.replaceChildren(node('b','','0'+(i+1)),T(zh,en));
+        hint.dataset.part=stepArt[i];
+        hint.hidden=false;
+      };
+      const hidePart=()=>{hint.hidden=true;};
+      step.onpointerenter=e=>{if(e.pointerType==='mouse')showPart();};
+      step.onpointerleave=hidePart;
+      step.onfocus=showPart;
+      step.onblur=hidePart;
+      steps.append(node('li','',step));
+    });
+    return node('section','onboarding-path',
+      node('div','process-heading',node('h2','',T('从原文到成果包','From source to project ZIP')),
+        link(node('span','',T('使用指南','Read the guide'),pixel('arrow')),href(['guide']))),steps);
+  }
   function workflowStrip(active) {
     const list=node('ol','workflow-strip');
     list.setAttribute('aria-label',language.text('操作流程','Workflow'));
     readerSteps.forEach(([zh,en],i)=>{
-      const item=node('li','',node('span','step-number',String(i+1)),T(zh,en));
+      const item=node('li',i<active?'completed-step':'',node('span','step-number',i<active?'✓':String(i+1)),T(zh,en),pixel(stepArt[i]));
       if(i===active)item.setAttribute('aria-current','step');
       list.append(item);
     });
@@ -225,11 +290,19 @@
       ['为全部入选篇幅构题','Create tasks for the selected passages','回到项目总览开始构题。每个篇幅都进入构题流程，题面通过审核后保留，并记录它对应的篇幅。','Start task generation from the project overview. Each selected passage is considered for a writing task. Approved tasks are indexed to their source passages.'],
       ['核对并下载一个 ZIP','Check the contents and download one ZIP','在项目总览核对篇幅、段落、句子、写作任务和训练留用整章的实际数量，再下载项目成果包。包中还附有扣除三类目标后的原文余段。','Check the counts for passages, paragraphs, sentences, writing tasks and untouched training chapters on the project overview, then download the project ZIP. It also includes the text left after subtracting the three target types.']
     ];
-    const content=stages.map(([a,b,c,d],i)=>node('article','guide-row',node('span','guide-number',String(i+2)),
+    const marker=i=>node('div','guide-marker',pixel(stepArt[i]),node('span','guide-number','0'+(i+1)));
+    const content=stages.map(([a,b,c,d],i)=>node('article','guide-row',marker(i+1),
       node('div','',node('h2','',T(a,b)),node('p','',T(c,d)))));
     show(ctx,heading(T('使用指南','Getting started'),link(T('选择文件上传','Choose files to upload'),href(['datasets'],{method:'files'}),'button primary')),
-      node('div','guide-list',node('article','guide-row',node('span','guide-number','1'),stack(node('h2','',T('要上传什么文件？','What should I upload?')),fileInstructions())),
+      node('div','guide-list',node('article','guide-row',marker(0),stack(node('h2','',T('要上传什么文件？','What should I upload?')),fileInstructions())),
         ...content,disclosure('接口与高级工具','API and advanced tools',link(T('打开 API 调试台','Open API explorer'),'/docs'))));
+    const row=workspace.querySelectorAll('.guide-row')[Number(ctx.query.get('step'))-1];
+    if(row){
+      row.classList.add('highlight-step');
+      row.tabIndex=-1;
+      row.focus({preventScroll:true});
+      row.scrollIntoView({block:'center'});
+    }
   }
   function datasetCounts(ds){
     return Object.values(ds.authors).reduce((sum,row)=>({chapters:sum.chapters+row.chapters,paragraphs:sum.paragraphs+row.paragraphs}),
@@ -366,7 +439,7 @@
     const meta = node('div','fields',field(T('作品或文章标题','Work or article title'),title),field(T('作者','Author'),author));
     const pasteField = field(T('章节正文','Chapter text'),body);
     const fileField = field(T('选择或拖入章节文件','Choose or drop chapter files'),file);
-    const fileZone = node('div','file-drop-zone',fileField,
+    const fileZone = node('div','file-drop-zone',pixel('import'),fileField,
       node('small','muted',T('可以分次添加。按列表顺序导入章节。','You can add files in batches. Chapters are imported in the order listed.')));
     const fileList = node('div','stack');
     const formatHelp = node('p','muted',T('选择同一作者、同一作品的 UTF-8 .txt、.md 或 .markdown 文件，每个文件一章，文件名作为章名。已有 .jsonl 或 .ndjson 时请单独选一个。',
@@ -378,7 +451,7 @@
     const feedback = notice();
     const submit = button(T('保存并设置项目','Save and set up project'),true,'submit');
     const sample = button(T('使用示例原文','Use a sample text'));
-    const form = node('form','panel stack',
+    const form = node('form','panel stack import-sheet',
       node('fieldset','choice-set',node('legend','',T('如何导入？','How would you like to import?')),paste.label,upload.label),
       disclosure('准备文件与下载样例','Prepare files and download samples',fileInstructions()),
       fileArea,meta,pasteField,paragraphHelp,preview,actions(submit,sample),feedback);
@@ -565,9 +638,13 @@
   }
 
   function sourceFolio(ctx, project) {
-    const photo=node('div','folio-photo');
-    photo.setAttribute('aria-hidden','true');
-    const figure=node('div','project-folio',photo);
+    const art=node('img','studio-art');
+    art.src='/pixel-studio.png';art.alt='';art.width=1536;art.height=1024;
+    const drawing=node('div','drafting-board',node('i','crosshair'),node('i','crosshair'),
+      node('i','crosshair'),node('i','crosshair'),node('i','dimension'),node('i','dimension vertical'),
+      node('i','spark'),node('i','spark small-spark'),art);
+    drawing.setAttribute('aria-hidden','true');
+    const figure=node('div','project-folio',drawing);
     if(!project)return figure;
     const cfg=project.config;
     // The cover is optional: render the work and its actions without waiting for the first chapter.
@@ -583,8 +660,20 @@
         const read=link(T('阅读此章','Read chapter'),href(['library',cfg.dataset_id],{offset:excerpt.unit_offset,project:project.id}),'folio-read');
         sheet.append(read);
       }
-      figure.append(sheet);
-    }).catch(()=>{/* The photograph remains when the source preview is unavailable. */});
+      const toggle=button(T('查看原章摘录','Show excerpt'));
+      toggle.className='folio-toggle';
+      sheet.id='source-excerpt';
+      toggle.setAttribute('aria-controls',sheet.id);
+      const setOpen=open=>{
+        sheet.hidden=!open;
+        drawing.hidden=open;
+        toggle.setAttribute('aria-expanded',String(open));
+        toggle.replaceChildren(pixel(open?'close':'guide'),open?T('收起摘录','Hide excerpt'):T('查看原章摘录','Show excerpt'));
+      };
+      toggle.onclick=()=>setOpen(sheet.hidden);
+      setOpen(false);
+      figure.append(toggle,sheet);
+    }).catch(()=>{/* The illustration also works without an excerpt. */});
     return figure;
   }
 
@@ -601,19 +690,22 @@
     const projects=runs.items.filter(r=>r.config.kind==='corpus');
     const importAction=link(T('导入原文','Import text'),href(['datasets'],{method:'files'}),'button');
     const fromLibrary=link(T('使用已有原文','Use existing text'),href(['library']),'button');
+    importAction.prepend(pixel('upload'));
+    fromLibrary.prepend(pixel('books'));
     if(!projects.length){
       const hasText=datasets.items.length>0;
       const sample=button(T('用示例体验','Try a sample')),feedback=notice();
+      sample.prepend(pixel('play'));
       activate(ctx,sample,feedback,()=>openExample(ctx,datasets.items));
       (hasText?fromLibrary:importAction).classList.add('primary');
       const how=hasText?T('选一份已导入的原文和一位作者，创建取材项目。','Choose an imported work and an author to start your project.'):
-        T('每章准备一个 UTF-8 的 TXT 或 Markdown 文件。已有章节 JSONL 也可直接导入。','Prepare one UTF-8 TXT or Markdown file per chapter, or import a single chapter-based JSONL file.');
-      const intro=node('div','project-hero-copy',node('p','hero-label',T('我的项目','My projects')),
-        projectTitle(hasText?T('从已有原文开始','Start with your source library'):T('导入你的第一部作品','Import your first work'),'h1'),
-        node('p','hero-description',how),actions(hasText?fromLibrary:importAction,hasText?importAction:null,sample),feedback);
-      show(ctx,node('section','project-hero welcome-hero',intro,sourceFolio(ctx)),
-        node('section','onboarding-path',node('h2','',T('从原文到成果包','From source to project ZIP')),workflowStrip(0),
-          node('p','muted',T('审核篇幅、段落和句子，为入选篇幅构题，最后下载包含成果与剩余原文的一个 ZIP。','Review the passages, paragraphs and sentences, create tasks for accepted passages, then download the results and remaining text in one ZIP.'))));
+        T('从学术著作或小说中提取篇幅、段落和句子。\n为入选篇幅生成写作任务，连同剩余语料一起打包。','Extract passages, paragraphs and sentences from academic works or fiction. Create writing tasks and download everything, including unused text, in one ZIP.');
+      const intro=node('div','project-hero-copy',node('p','hero-label',T('语料工作台','Corpus studio')),
+        projectTitle(hasText?T('从已有原文开始','Start with your library'):T('把原文变成实验语料','Build a corpus from your text'),'h1'),
+        node('p','hero-description',how),actions(hasText?fromLibrary:importAction,hasText?importAction:null,sample),
+        !hasText?node('p','file-hint',T('每章一个 TXT 或 Markdown 文件，也可导入章节 JSONL。','One TXT or Markdown file per chapter, or one chapter-based JSONL file.')):null,feedback);
+      const desk=sourceFolio(ctx);
+      show(ctx,node('section','project-hero welcome-hero',intro,desk),processMap(desk));
       return;
     }
     const filter=ctx.query.get('q')||'';
@@ -637,13 +729,17 @@
       if(cfg.mode==='pools'&&run.status==='completed')state=deliveryLabel('preview');
       else if(delivery)state=delivery.stage==='tasks'&&delivery.task_status!=='completed'
         ?status(delivery.task_status):deliveryLabel(delivery.stage);
-      list.append(link(node('article','project-entry',node('div','',node('strong','',title),
-        node('small','',friendlyAuthor(cfg.author),' · ',date(run.created_at))),state,
-        node('span','project-open',T('打开项目','Open project'))),homeRun(run.id),'project-link'));
+      const phase=delivery?.stage;
+      const art=phase==='ready'?'parcel':phase==='tasks'||phase==='tasks_needed'?'pencil':
+        run.status==='waiting_review'?'inspect':'import';
+      list.append(link(node('article','project-entry',node('div','project-identity',pixel(art),
+        node('div','',node('strong','',title),node('small','',friendlyAuthor(cfg.author),' · ',date(run.created_at)))),
+        node('span','project-phase',state),node('span','project-open',T('打开项目','Open project'),pixel('arrow'))),homeRun(run.id),'project-link'));
     }
     if(!matches.length)list.append(node('p','muted',T('没有匹配的项目。','No projects match this search.')));
     const pageLink=(n,label)=>link(label,href(['projects'],{page:n,...(filter?{q:filter}:{})}),'button');
     const pager=actions(page>1?pageLink(page-1,T('上一页','Previous page')):null,page*pageSize<matches.length?pageLink(page+1,T('下一页','Next page')):null);
+    importAction.classList.add('primary');
     const pageHeading=heading(T('我的项目','My projects'),actions(importAction,fromLibrary));
     if(filter||page!==1){
       show(ctx,pageHeading,form,list,pager);
@@ -679,7 +775,8 @@
       node('p','hero-meta',friendlyAuthor(cfg.author),' · ',term(cfg.genre)),node('p','hero-state',action.title),
       next,action.feedback);
     show(ctx,pageHeading,node('section','project-hero',copy,sourceFolio(ctx,run)),
-      node('section','project-shelf',node('h2','',T('全部项目','All projects')),form,list,pager));
+      node('section','project-shelf',node('div','shelf-tools',node('h2','',T('全部项目','All projects'),
+        node('span','count-label',String(projects.length))),form),list,pager));
     watchProject(ctx,action.active,action.feedback,()=>!search.value&&document.activeElement!==search);
   }
   function promptSelect(code) {
@@ -1000,6 +1097,7 @@
       node('div','project-hero-copy',projectTitle(sourceName(source),'h1'),meta,
         node('h2','hero-state',action.title),node('div','hero-description',action.copy),action.next,action.feedback),
       sourceFolio(ctx,parent));
+    if(['running','queued'].includes(action.active.status))state.classList.add('processing');
     const sampling=sample.report?disclosure('取样配额与训练留量','Sampling targets and reserve',samplingSummary(sample.report)):null;
     show(ctx,link(T('我的项目','My projects'),href(['projects']),'back'),state,packagePanel,sampling,
       link(T('查看导入的原文','Read the imported chapters'),href(['library',source.id],{project:parentId})));
@@ -1060,7 +1158,7 @@
     return hints[stage] ? T(...hints[stage]) : null;
   }
   function corpusReviewGroup(ctx,jobPath,stage,g,i) {
-    const title=node('h3','candidate-title',T('候选 ','Candidate '),String(i+1),g.chapter_title?' · '+g.chapter_title:'');
+    const title=node('h3','candidate-title',node('span','',T('候选 ','Candidate '),String(i+1),g.chapter_title?' · '+g.chapter_title:''));
     const evidence=node('div','review-evidence'), judgment=node('div','review-judgment stack');
     const sheet=node('section','review-sheet candidate-sheet',title,node('div','candidate-layout',evidence,judgment));
     const reason=editText('reason-'+i);
@@ -1283,13 +1381,19 @@
     }
     const form=node('form','stack review-batch');
     const progress=node('span','review-progress');
+    const gauge=node('progress','review-gauge');
+    gauge.max=Math.max(1,groups.length);
+    gauge.setAttribute('aria-hidden','true');
+    const brief=corpus?node('div','review-brief',
+      node('div','review-instructions',node('h2','',T('手动审核','Review by hand')),node('p','',instruction(stage))),
+      node('div','review-counter',progress,gauge)):null;
     function updateProgress(){
       if(!corpus)return;
       const ready=groups.filter(g=>g.ready()).length;
+      gauge.value=ready;
       progress.replaceChildren(T('本组已填写 ','Decisions filled in: '),String(ready)+' / '+groups.length);
     }
-    if(corpus)form.append(node('div','review-brief',node('h2','',T('手动审核','Review by hand')),
-      node('p','',instruction(stage)),progress));
+    if(brief)form.append(brief);
     if(groups.length>1) {
       const jump=select('review_item',groups.map((g,index)=>option(String(index),
         '第 '+(index+1)+' 条，共 '+groups.length+' 条','Item '+(index+1)+' of '+groups.length)));
@@ -1303,7 +1407,7 @@
         sheet.focus({preventScroll:true});
         sheet.scrollIntoView({block:'start'});
       };
-      form.append(node('div','review-jump',jumpLabel,jump,go));
+      (brief||form).append(node('div','review-jump',jumpLabel,jump,go));
     }
     form.append(...groups.map(g=>g.sheet));
     const note=node('small','muted',T('本组判断可在提交前修改。提交后继续处理下一组或下一阶段。','You can edit these decisions until you submit. Submission continues to the next group or stage.'));
@@ -1627,7 +1731,7 @@
     const raw = (location.hash || '#/home').slice(1);
     const split = raw.indexOf('?');
     const path = split < 0 ? raw : raw.slice(0,split);
-    const ctx = {controller:new AbortController(),focus:Boolean(current),
+    const ctx = {controller:new AbortController(),focus:Boolean(current)&&current.route!==raw,route:raw,
       query:new URLSearchParams(split < 0 ? '' : raw.slice(split+1))};
     current = ctx;
     workspace.replaceChildren(node('p','muted',T('正在加载…','Loading…')));
@@ -1637,6 +1741,8 @@
       const section = name==='library'?'library':['datasets','new'].includes(name)?'datasets':name==='guide'?'guide':'projects';
       const mode = view==='results'?'reader':name==='library'&&id?'chapter':section;
       workspace.dataset.view=mode;
+      workspace.dataset.page=view||name;
+      if(ctx.focus)window.scrollTo(0,0);
       ctx.flowStep=name==='datasets'||name==='new'?0:null;
       document.querySelectorAll('[data-section]').forEach(link => {
         if (link.dataset.section === section) link.setAttribute('aria-current','page');
