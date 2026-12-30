@@ -2,11 +2,11 @@
   "pairs": {
     "pipeline.py": [
       "11c1696dbcf5dd154734b0391078095654f55df43fb6256b981bffe50495ae21",
-      "12eb6748648784f54c8e2016872d889f323d938f264ab7d5ce2799ddf2c11222"
+      "d4bce6aebdfb04ec91aedf381a23ae8936cec88c415aa70b62bf268d268c02b6"
     ],
     "incremental.py": [
       "1eeaacd414397ce112ca35f75809b7ae75502d6b816718ab213fb35747108de8",
-      "ff791de2be4bef5619da57122f13b7931789940f429cc2ab923cd06735508752"
+      "bac2f3fc8e010fc1366e3c8a5c1a2f195dea0a120feba6f008e7ef627e7c5128"
     ],
     "input_data.py": [
       "d3c09710de8a9d4904ce1ac5e212c6827fb27811412e22a578b5bf67501e50a3",
@@ -21,7 +21,7 @@
       "f40a464f9e4f8a60da0384bc024f401c6acd31710c0c268d7ed4cc3256a71301"
     ]
   },
-  "sampling_sha256": "d8797d23b39b169db625495e9fa7a1fefba5c41b3e93b75523650fc2c5393eb7",
+  "sampling_sha256": "8e0365f94e9460d03a9a53c6436f1c825d047b016c79d1852f4316a059160540",
   "mixed_literature": {
     "previous_runners": [
       "6f2fdb37ca86cb5085ddb302fb3f3c25414c764210eca5e069baa6ee96447000",
@@ -51,6 +51,29 @@
       "8f58cba72acba2152ce95b9488923b406da550b7837130698a2867b07a586d23",
       "50be223250d66c3f1218fa5e92722e14e4710a983c327da654635c4695bc9915"
     ],
-    "current_runner": "3a9fea1922fdcaa5e8f2891eb99283332408b1affe6e0e0c82c282fc328a23b1"
+    "current_runner": "d4bce6aebdfb04ec91aedf381a23ae8936cec88c415aa70b62bf268d268c02b6"
+  },
+  "fiction_sampling": {
+    "pipeline.py": {
+      "previous": [
+        "3a9fea1922fdcaa5e8f2891eb99283332408b1affe6e0e0c82c282fc328a23b1",
+        "2e2aeac8fe067bff110339c6c54bb027ad4bc7e3a295c5a843127b17f33c9da2"
+      ],
+      "current": "d4bce6aebdfb04ec91aedf381a23ae8936cec88c415aa70b62bf268d268c02b6"
+    },
+    "incremental.py": {
+      "previous": [
+        "f2b7fa6c8c8f9b80ace9dfea703ac3b99071077bbaca08e552085a7e1dd6bcdb",
+        "ff791de2be4bef5619da57122f13b7931789940f429cc2ab923cd06735508752"
+      ],
+      "current": "bac2f3fc8e010fc1366e3c8a5c1a2f195dea0a120feba6f008e7ef627e7c5128"
+    },
+    "sampling.py": {
+      "previous": [
+        "d8797d23b39b169db625495e9fa7a1fefba5c41b3e93b75523650fc2c5393eb7",
+        "4dd4faaf444ed522423def8668cce5195394627c6989eb4db1e2f221953b4da0"
+      ],
+      "current": "8e0365f94e9460d03a9a53c6436f1c825d047b016c79d1852f4316a059160540"
+    }
   }
 }

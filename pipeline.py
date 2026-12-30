@@ -2,6 +2,7 @@
 from pathlib import Path
 from functools import lru_cache
 from collections import Counter
+from itertools import groupby
 from datetime import datetime, timezone
 import argparse
 import hashlib
@@ -12,6 +13,7 @@ import sys
 import input_data
 import incremental
 import sampling
+import fiction_sampling
 from source_utils import MIN_TOKENS, MAX_TOKENS, TARGET_TOKENS
 
 from source_utils import paragraphs, trim, map_spans, restore, overlap, text_key
@@ -36,6 +38,16 @@ SENTENCE_TARGET = 200
 SENTENCE_PREFERRED = (30, 50)
 POLICY = {'version': '4.0', 'paragraph_search': 'first_acceptable', 'sentence_review': 'regex_then_agent', 'passage_selection': 'keep_unique', 'paragraph_limit_per_parent': 1,
           'paragraph_search_limit': 20, 'sentence_context_limit': 1, 'paragraph_pool': 'all_unused', 'sentence_scope': 'all_source_minus_selected_targets'}
+FICTION_POLICY = {**POLICY, 'version': 'fiction-1', 'passage_selection': 'whole_unit',
+                  'paragraph_search': 'seeded_natural_paragraph', 'paragraph_search_limit': None,
+                  'paragraph_pool': 'windows_from_unused_units', 'paragraph_review': False,
+                  'sentence_scope': 'exclude_passage_units_and_paragraph_windows'}
+
+
+def fiction_settings(run):
+    """Only new fiction runs opt in. Never reinterpret an existing checkpoint."""
+    path = run / 'protocol.json'
+    return read(path).get('fiction_sampling') if path.exists() else None
 
 
 def read(path):
@@ -96,7 +108,11 @@ def count(text):
 
 def verify_protocol(run):
     protocol = read(run / 'protocol.json')
-    assert protocol['policy'] == POLICY, 'Policy changed; use a new run.'
+    fiction = 'fiction_sampling' in protocol
+    assert protocol['policy'] == (FICTION_POLICY if fiction else POLICY), 'Policy changed; use a new run.'
+    if fiction:
+        assert protocol['genre'] == 'fiction' and protocol['fiction_sampling'] == fiction_sampling.SETTINGS
+        assert 'fiction_sampling.py' in protocol['code_sha256']
     templates = run_templates(protocol)
     if 'genre' in protocol:
         assert digest(templates[protocol['genre']]) == protocol['genre_prompt_hash'], 'Genre prompt changed.'
@@ -138,6 +154,12 @@ def verify_protocol(run):
         actual = code_file_hashes(ROOT / relative)
         if expected in actual:
             continue
+        if not fiction and relative in ('pipeline.py', 'incremental.py', 'sampling.py'):
+            # Only the listed pre-upgrade files can resume on the legacy path.
+            migration = migration or read(ROOT / 'tools/corpus_compatibility.json')
+            upgrade = migration['fiction_sampling'][relative]
+            if expected in upgrade['previous'] and upgrade['current'] in actual:
+                continue
         if 'sampling' not in protocol:
             # Allow only the audited previous release -> this release transition.
             # Its runs keep the original E5 source, scope, selection, counts and prompts.
@@ -220,14 +242,32 @@ def review_prompt(protocol, stage):
     return prompt
 
 
-def corpus_code_files():
+def corpus_code_files(whole_units=False):
     names = ('pipeline.py', 'incremental.py', 'input_data.py',
              'sentence_utils.py', 'source_utils.py', 'prompt_templates.py', 'sampling.py')
     files = [ROOT / name for name in names]
+    if whole_units:
+        files.append(ROOT / 'fiction_sampling.py')
     for package in ('segmentation_project', 'segmentation_split_toll'):
         files.extend(sorted((ROOT / 'tools' / package).rglob('*.py')))
     files.append(ROOT / 'tools/segmentation_split_toll/profile.json')
     return files
+
+
+def whole_passages(chapters, registry):
+    """Keep one body per input unit. Markdown headings still partition local contexts."""
+    for i, (uid, group) in enumerate(groupby(chapters, key=lambda c: c['unit_id']), 1):
+        sections = list(group)
+        unit = registry[uid][1]
+        # Retain the original line break before each omitted heading.
+        spans = [[s['source_spans'][0][0], s['chapter_end']] for s in sections]
+        spans[-1][1] = sections[-1]['source_spans'][-1][1]
+        body = restore(unit['text'], spans)
+        chapter = dict(sections[0], chapter_title=unit['unit_title'], heading_path=[],
+                       source_spans=spans, text=body)
+        row = source_row(chapter, 0, len(body), 'whole_chapter')
+        yield dict(row, candidate_id=f'CP{i:05d}', refined_candidates=False, length_exception=False,
+                   crosses_subsections=len(sections) > 1, section_ids=[s['chapter_id'] for s in sections])
 
 
 def prepare(run, author, genre='academic', prompt_language=None, *, density=True, mode='reviewed', sentence_cap=None):
@@ -255,18 +295,28 @@ def prepare(run, author, genre='academic', prompt_language=None, *, density=True
         raise ValueError('Unknown author')
     if protocol is None:
         settings = prompt_settings(genre, prompt_language or 'zh')
+        fiction = genre == 'fiction'
+        if fiction:
+            boundary = template('fiction_boundary', settings['prompt_language'])
+            settings['prompt_snapshot']['boundary'] = boundary
+            settings['prompts']['boundary'] = sha(boundary)
         preferred = sampling.literary_priority(registry, genre)
-        scheme = sampling.plan(sys.modules[__name__], chapters, mode, sentence_cap, preferred=preferred) if density else None
+        scheme = sampling.plan(sys.modules[__name__], chapters, mode, sentence_cap,
+                               preferred=preferred, whole_units=fiction) if density else None
         run.mkdir(parents=True)
         protocol = {'author': author, 'policy': POLICY, **settings,
             'source_path': str(input_data.SOURCE_FILE), 'source_sha256': hashlib.sha256(input_data.SOURCE_FILE.read_bytes()).hexdigest(),
             'model_path': str(TOKENIZER.parent), 'tokenizer_sha256': hashlib.sha256(TOKENIZER.read_bytes()).hexdigest(),
-            'code_sha256': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in corpus_code_files()},
+            'code_sha256': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in corpus_code_files(fiction)},
             'passage_tokens': [MIN_TOKENS, MAX_TOKENS], 'passage_target': TARGET_TOKENS, 'passage_preferred': [600, 1000],
             'sentence_preferred_tokens': list(SENTENCE_PREFERRED), 'paragraph_tokens': [100, 300],
             'paragraph_preferred_tokens': [100, 200], 'sentence_target': scheme['targets']['sentences'] if scheme else SENTENCE_TARGET,
             'uniform_method': 'midpoint quantiles within the preferred sentence length tier, then within the remaining tier',
             'created_at': datetime.now(timezone.utc).isoformat()}
+        if fiction:
+            protocol.update(policy=FICTION_POLICY, fiction_sampling=fiction_sampling.SETTINGS,
+                            passage_tokens=None, passage_target=None, passage_preferred=None,
+                            paragraph_tokens=fiction_sampling.SETTINGS['paragraph_tokens'])
         if scheme:
             protocol['sampling'] = scheme
         write(run/'protocol.json', protocol)
@@ -282,6 +332,14 @@ def prepare(run, author, genre='academic', prompt_language=None, *, density=True
             write_rows(path, chapters)
     else:
         write_rows(path, chapters)
+    if 'fiction_sampling' in protocol:
+        candidates = list(whole_passages(chapters, registry))
+        write_rows(run / 'passage_partition.jsonl', candidates)
+        write_rows(run / 'split_status.jsonl', [
+            {**{k: row[k] for k in ('unit_id', 'chapter_id', 'token_count', 'section_ids')},
+             'status': 'whole_chapter'} for row in candidates])
+        print(json.dumps({'chapters': len(chapters), 'whole_passages': len(candidates)}), flush=True)
+        return
     sys.path.insert(0, str(ROOT / 'tools'))
     from segmentation_project import LargeTextSegmenter
     from segmentation_project.algorithm import InfeasibleSegmentationError
@@ -360,13 +418,17 @@ def make_jobs(run, stage, groups, char_budget=54000, round_id=None):
 
 def boundary_jobs(run):
     cs = {c['chapter_id']: c for c in rows(run / 'chapters.jsonl')}
+    whole = bool(fiction_settings(run))
     groups = []
     for p in rows(run / 'passage_partition.jsonl'):
         c = cs[p['chapter_id']]; a, b = p['clean_start'], p['clean_end']
         groups.append({'candidate_id': p['candidate_id'], 'chapter_title': p['chapter_title'],
             'head': p['text'][:1000], 'tail': p['text'][-900:],
-            'before': c['text'][max(0, a - 500):a], 'after': c['text'][b:b + 500],
+            'before': '' if whole else c['text'][max(0, a - 500):a],
+            'after': '' if whole else c['text'][b:b + 500],
             'refined_candidates': p['refined_candidates'], 'token_count': p['token_count']})
+        if whole:
+            groups[-1]['whole_unit'] = True
     make_jobs(run, 'boundary', groups)
 
 
@@ -480,7 +542,7 @@ def select_passages(run):
             reason = 'over_quota' if cid in unique_ids else ('duplicate' if reviews[cid]['decision'] == 'keep' else 'boundary_rejected')
             remaining.append({**candidate, 'boundary_review': reviews[cid], 'pool_reason': reason})
     # Short or structurally unsplittable chapters still supply paragraph context.
-    if (run / 'chapters.jsonl').exists():
+    if (run / 'chapters.jsonl').exists() and not fiction_settings(run):
         remaining.extend({**row, 'boundary_review': {'decision': 'unreviewed'}, 'pool_reason': 'no_passage'}
                          for row in chapter_contexts(run, ps))
     write_rows(run / 'remaining_passages.jsonl', remaining)
@@ -601,8 +663,7 @@ def prepare_paragraph_options(run, parents=None):
 
 
 
-def export_pools(run):
-    passages = rows(run / 'passage_partition.jsonl')
+def preview_paragraphs(run, passages):
     available = passages + list(chapter_contexts(run, passages))
     parents = {p['candidate_id']: p for p in available}
     options = prepare_paragraph_options(run, available)
@@ -611,9 +672,22 @@ def export_pools(run):
         parent = parents[option['passage_id']]
         option.update(context=parent['text'], context_source_spans=parent['source_spans'])
     selected.sort(key=lambda row: row['option_id'])
+    return selected
+
+
+def export_pools(run):
+    passages = rows(run / 'passage_partition.jsonl')
+    protocol = read(run/'protocol.json') if (run/'protocol.json').exists() else {}
+    plan = protocol.get('sampling')
+    if 'fiction_sampling' in protocol:
+        # In preview mode the three pools are independent and no passage is occupied.
+        limit = plan['targets']['paragraphs'] if plan else None
+        _, selected = fiction_sampling.sample_paragraphs(sys.modules[__name__], run, [], limit,
+                                                         protocol['fiction_sampling']['seed'])
+    else:
+        selected = preview_paragraphs(run, passages)
     pools = {'passages': passages, 'paragraphs': selected,
              'sentences': prepare_sentence_candidates(run, independent=True)}
-    plan = read(run/'protocol.json').get('sampling') if (run/'protocol.json').exists() else None
     for name, records in pools.items():
         if name == 'passages':
             records = sampling.passage_order(records, plan)
@@ -624,6 +698,8 @@ def export_pools(run):
         pools[name] = retained
         write_rows(run / 'pools' / (name + '.jsonl'),
                    [{**row, 'semantic_review': 'unreviewed'} for row in retained])
+    if 'fiction_sampling' in protocol:
+        write_rows(run / 'pools' / 'paragraph_questions.jsonl', fiction_sampling.paragraph_questions(pools['paragraphs']))
     if plan:
         sampling.finish(sys.modules[__name__],run,'pools',pools,load_units())
     print({name: str(run / 'pools' / (name + '.jsonl')) for name in pools})
@@ -634,17 +710,48 @@ def review_reference(review):
 
 
 def select_paragraphs(run):
-    return incremental.select_paragraphs(sys.modules[__name__], run)
+    settings = fiction_settings(run)
+    if not settings:
+        return incremental.select_paragraphs(sys.modules[__name__], run)
+    plan = read(run / 'protocol.json').get('sampling')
+    limit = plan['targets']['paragraphs'] if plan else None
+    parents, chosen = fiction_sampling.sample_paragraphs(sys.modules[__name__], run, rows(run / 'passages.jsonl'),
+                                                          limit, settings['seed'])
+    stats = {'selected': len(chosen), 'whole_natural_paragraphs': len(chosen), 'preferred_100_200': len(chosen),
+             'options_reviewed': 0, 'semantic_review': 'unreviewed', 'sampling': settings,
+             'target': limit, 'shortfall': limit - len(chosen) if limit is not None else None}
+    write_rows(run / 'paragraph_contexts.jsonl', parents)
+    write_rows(run / 'paragraph_questions.jsonl', fiction_sampling.paragraph_questions(chosen))
+    write(run / 'paragraph_selection.json', stats)
+    write_rows(run / 'paragraphs.jsonl', chosen)
+    print(stats)
+
+
+def fiction_occupied(passages, paragraphs):
+    """Protect both the targets and the backgrounds shown with masked paragraphs."""
+    return passages + [dict(p, text=p['context'], source_spans=p['context_source_spans']) for p in paragraphs]
 
 
 def prepare_sentence_candidates(run, independent=False):
     chapters = {c['chapter_id']: c for c in rows(run / 'chapters.jsonl')}
-    occupied = [] if independent else rows(run / 'passages.jsonl') + rows(run / 'paragraphs.jsonl')
+    occupied, targets, blocked = [], [], set()
+    fiction = not independent and fiction_settings(run)
+    if not independent:
+        passages, targets = rows(run / 'passages.jsonl'), rows(run / 'paragraphs.jsonl')
+        occupied = passages + targets
+        if fiction:
+            blocked = {p['unit_id'] for p in passages}
+            occupied = fiction_occupied(passages, targets)
     candidates = []
     contexts = set()
     for block in natural_blocks(run):
+        if block['unit_id'] in blocked:
+            continue
         key = normalized(block['text'])
         if key in contexts:
+            continue
+        if fiction and (any(conflicts(block, q) for q in occupied)
+                        or any(normalized(q['text']) in key for q in targets)):
             continue
         options = []
         c = chapters[block['chapter_id']]
@@ -669,6 +776,8 @@ def prepare_sentence_candidates(run, independent=False):
 
 
 def paragraph_jobs(run):
+    if fiction_settings(run):
+        return select_paragraphs(run)  # Also support scripts that still call this stage explicitly.
     return incremental.paragraph_jobs(sys.modules[__name__], run)
 
 
@@ -690,15 +799,38 @@ def choose_sentences(candidates, limit):
     return sorted(chosen + uniform(remaining, limit - len(chosen)), key=source_order)
 
 
+def verify_fiction(run, protocol, registry, passages, targets, sentences):
+    units = {p['unit_id']: p for p in whole_passages(rows(run / 'chapters.jsonl'), registry)}
+    for p in passages:
+        whole = units[p['unit_id']]
+        assert all(p[k] == whole[k] for k in ('text', 'source_spans', 'token_count', 'candidate_id'))
+    # Replay the frozen draw to verify exact natural boundaries, both sides of
+    # each mask, and exclusion of selected units without any reviewer verdicts.
+    plan = protocol.get('sampling')
+    limit = plan['targets']['paragraphs'] if plan else None
+    parents, sampled = fiction_sampling.sample_paragraphs(sys.modules[__name__], run, passages, limit,
+                                                          protocol['fiction_sampling']['seed'])
+    assert targets == sampled and parents == rows(run / 'paragraph_contexts.jsonl'), 'Fiction draw changed'
+    assert list(fiction_sampling.paragraph_questions(targets)) == rows(run / 'paragraph_questions.jsonl')
+    assert not list((run / 'jobs' / 'paragraph').glob('*.json')), 'Unexpected fiction paragraph review'
+    occupied = fiction_occupied(passages, targets)
+    for sentence in sentences:
+        background = dict(sentence, text=sentence['paragraph'], source_spans=sentence['paragraph_source_spans'])
+        assert not any(conflicts(sentence, q) or conflicts(background, q) for q in occupied)
+        assert not any(normalized(q['text']) in normalized(background['text']) for q in targets)
+
+
 def finalize(run):
     state = incremental.sentence_progress(sys.modules[__name__], run)
     assert state['complete'], 'Sentence target not met and unused candidates remain; run sentence-jobs again.'
     ps, fs = rows(run / 'passages.jsonl'), rows(run / 'paragraphs.jsonl')
     chosen, deduplicated = state['chosen'], state['duplicates']
     approved_count = len(chosen)
-    chosen = choose_sentences(chosen, verify_protocol(run)['sentence_target'])
-    sentence_stats = {'agent_approved_unique': approved_count, 'target': verify_protocol(run)['sentence_target'],
-                      'selected': len(chosen), 'shortfall': max(0, verify_protocol(run)['sentence_target'] - len(chosen)),
+    protocol = verify_protocol(run)
+    fiction = 'fiction_sampling' in protocol
+    chosen = choose_sentences(chosen, protocol['sentence_target'])
+    sentence_stats = {'agent_approved_unique': approved_count, 'target': protocol['sentence_target'],
+                      'selected': len(chosen), 'shortfall': max(0, protocol['sentence_target'] - len(chosen)),
                       'duplicates_removed': deduplicated, 'sampling': 'length_preferred_uniform_midpoint_batches',
                       'preferred_30_50': sum(SENTENCE_PREFERRED[0] <= r['token_count'] <= SENTENCE_PREFERRED[1] for r in chosen),
                       'reviewed_candidates': state['reviewed'], 'unreviewed_candidates': len(rows(run / 'sentence_candidates.jsonl')) - state['reviewed']}
@@ -718,25 +850,29 @@ def finalize(run):
             assert r['paragraph'] == restore(source, r['paragraph_source_spans']) and r['text'] in r['paragraph']
     for i, r in enumerate(allrows):
         assert not any(conflicts(r, q) for q in allrows[i + 1:]), 'Final target conflict'
-    assert all(MIN_TOKENS <= count(p['text']) == p['token_count'] <= MAX_TOKENS for p in ps)
-    assert all(100 <= count(p['text']) == p['token_count'] <= 300 for p in fs)
+    if fiction:
+        verify_fiction(run, protocol, registry, ps, fs, chosen)
+    else:
+        assert all(MIN_TOKENS <= count(p['text']) == p['token_count'] <= MAX_TOKENS for p in ps)
+    assert all(100 <= count(p['text']) == p['token_count'] <= (200 if fiction else 300) for p in fs)
     assert len({normalized(r['paragraph']) for r in chosen}) == len(chosen), 'Repeated sentence context'
     assert all(len(r['text'].splitlines()) == 1 for r in fs)
     counts = {'passages': len(ps), 'paragraphs': len(fs), 'sentences': len(chosen)}
     passage_stats = read(run / 'passage_selection.json')
     paragraph_stats = read(run / 'paragraph_selection.json')
     assert counts['passages'] == passage_stats['K'] - passage_stats.get('duplicates', 0) - passage_stats.get('over_quota', 0)
-    parents = {p['candidate_id']: p for p in rows(run / 'remaining_passages.jsonl')}
+    parent_file = 'paragraph_contexts.jsonl' if fiction else 'remaining_passages.jsonl'
+    parents = {p['candidate_id']: p for p in rows(run / parent_file)}
     assert len({p['passage_id'] for p in fs}) == len(fs), 'More than one paragraph per parent.'
     for i, f in enumerate(fs):
         assert not any(paragraph_conflict(f, f['context'], q, q['context']) for q in fs[i + 1:]), 'Paragraph context exposes another target'
         assert f['passage_id'] in parents
         assert f['context'] == parents[f['passage_id']]['text']
-    assert counts['sentences'] <= verify_protocol(run)['sentence_target']
+    assert counts['sentences'] <= protocol['sentence_target']
     for stage in PROMPTS:
         write_rows(run / 'audit' / f'{stage}.jsonl', stage_results(run, stage).values())
     write(run / 'verification.json', {'counts': counts, 'passage_selection': passage_stats,
-        'paragraph_selection': read(run / 'paragraph_selection.json'), 'sentence_selection': sentence_stats,
+        'paragraph_selection': paragraph_stats, 'sentence_selection': sentence_stats,
         'targets_source_verified': len(allrows), 'target_conflicts': 0,
         'passage_coherence_reviewed': False, 'passage_self_containment_reviewed': False,
         'split_status': dict(Counter(s['status'] for s in rows(run / 'split_status.jsonl'))),
@@ -747,19 +883,27 @@ def finalize(run):
     sampling.finish(sys.modules[__name__],run,'reviewed',{'passages':ps,'paragraphs':fs,'sentences':chosen},registry)
     names = ['# APT 三层语料', '', '| 类型 | 最终数量 |', '|---|---:|']
     names += [f'| {kind} | {n} |' for kind, n in counts.items()]
-    names += ['', f"共有 {passage_stats['N']} 个篇幅候选，{passage_stats['K']} 个通过边界审核。去重并应用作者配额后，保留 {len(ps)} 个篇幅。",
-        f"paragraph中{paragraph_stats['whole_natural_paragraphs']}条为完整自然段，{len(fs) - paragraph_stats['whole_natural_paragraphs']}条为段内连续句子截取；{paragraph_stats['preferred_100_200']}条处于优先的100–200 tokens范围。",
-        'paragraph逐项审核，完整自然段优先，找到第一条合格且不冲突的选项即停止；每个父篇幅最多一条；100–300 E5 tokens，偏好100–200，完整自然段优先；context为所在完整passage。',
-        'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父级文本作为背景保留，不在最终passages.jsonl目标表中。',
-        '篇幅的段间空行压成单个原文换行，保留来源坐标。',
+    names += ['', f"共有 {passage_stats['N']} 个篇幅候选，{passage_stats['K']} 个通过边界审核。去重并应用作者配额后，保留 {len(ps)} 个篇幅。"]
+    if fiction:
+        names += ['篇幅保留一整篇作品或一章，只审核起止边界。',
+            '从未入选的作品或章节中切出约 800 E5 tokens 的片段（600–1000，含目标段），每个片段随机抽取至多一个 100–200 tokens 的完整自然段，前后各至少 100 tokens。',
+            '段落题自动抽取，不做语义审核。paragraphs.jsonl 的 passage_id 对应 paragraph_contexts.jsonl 的 candidate_id。',
+            '盲写时只给模型 paragraph_questions.jsonl 中的 masked_context。用 sample_id 匹配原文，[MASK] 标出缺失段落。',
+            '句子题排除已选篇幅和段落题的完整片段。']
+    else:
+        names += [
+            f"paragraph中{paragraph_stats['whole_natural_paragraphs']}条为完整自然段，{len(fs) - paragraph_stats['whole_natural_paragraphs']}条为段内连续句子截取；{paragraph_stats['preferred_100_200']}条处于优先的100–200 tokens范围。",
+            'paragraph逐项审核，完整自然段优先，找到第一条合格且不冲突的选项即停止；每个父篇幅最多一条；100–300 E5 tokens，偏好100–200，完整自然段优先；context为所在完整passage。',
+            'paragraph的passage_id对应remaining_passages.jsonl的candidate_id；它的父级文本作为背景保留，不在最终passages.jsonl目标表中。',
+            '篇幅基准仅审核起止边界。段落和句子分别经过语义审核。']
+    names += ['篇幅的段间空行压成单个原文换行，保留来源坐标。',
         '句子经过段中位置、正则初筛和实质语义审核。paragraph为包含目标句的完整自然段。',
         f"句子分批审核，优先30–50 E5 tokens，目标{sentence_stats['target']}条，缺口{sentence_stats['shortfall']}条。",
-        '三类目标之间不重叠，不含规范化相同或包含文本，背景允许复用。',
+        '三类目标之间不重叠，不含规范化相同或包含文本。',
         'source_spans为原unit.text的0基、左闭右开字符区间，顺序拼接可精确恢复原文。context_source_spans和paragraph_source_spans分别恢复两种背景。',
-        '篇幅基准仅审核起止边界。段落和句子分别经过语义审核。',
         '包内附有未入选篇幅、原文章节、切分状态和各阶段的审核汇总。完整候选、审核输入与原始答卷保存在本地运行目录。']
     (run / 'README.md').write_text('\n'.join(names) + '\n', encoding='utf-8')
-    author = verify_protocol(run)['author']
+    author = protocol['author']
     source_units = [{'document_id': d['document_id'], 'scholar_id': d['scholar_id'],
                     'document_title': d['title'], **u} for d, u in registry.values() if d['scholar_id'] == author]
     write_rows(run / 'source_units.jsonl', source_units)
@@ -771,6 +915,8 @@ def finalize(run):
              'passage_selection.json', 'paragraph_selection.json', 'sentence_selection.json']
     if (run/'sampling_report.json').exists():
         files += ['sampling_report.json','training_reserve.jsonl']
+    if fiction:
+        files.extend(['paragraph_contexts.jsonl', 'paragraph_questions.jsonl'])
     with ZipFile(archive, 'x', ZIP_DEFLATED) as z:
         for name in files:
             z.write(run / name, name)

@@ -318,16 +318,20 @@ def _export_corpus(archive, config, engine, run_folder):
     subdir = _corpus_subdir(config)
     names = [(subdir / (kind + '.jsonl')).as_posix() for kind in CORPUS_KINDS]
     names.extend(['protocol.json', 'split_status.jsonl'])
+    protocol = _json(_inside(engine, 'protocol.json'))
+    if 'fiction_sampling' in protocol:
+        names.append((subdir / 'paragraph_questions.jsonl').as_posix())
     if _inside(engine,'sampling_report.json').is_file():
         names.append('sampling_report.json')
     if config['mode'] == 'reviewed':
         names.extend(['README.md', 'verification.json', 'source_units.jsonl',
                       'remaining_passages.jsonl', 'passage_selection.json',
                       'paragraph_selection.json', 'sentence_selection.json'])
+        if 'fiction_sampling' in protocol:
+            names.append('paragraph_contexts.jsonl')
         names.extend('audit/' + stage + '.jsonl' for stage in ('boundary', 'paragraph', 'sentence'))
     else:
         source = Store(run_folder.parents[1]).source(config['dataset_id'])
-        protocol = _json(_inside(engine, 'protocol.json'))
         if (source != Path(protocol['source_path']).resolve()
                 or protocol['author'] != config['author']
                 or hashlib.sha256(source.read_bytes()).hexdigest() != protocol['source_sha256']):
@@ -388,6 +392,8 @@ def _reading_copy(row):
         lines.extend(['', record['text']])
         if row['kind'] in _CONTEXT_FIELDS:
             field, _, label = _CONTEXT_FIELDS[row['kind']]
+            if record.get('complete_natural_paragraph') and record.get('semantic_review') == 'unreviewed':
+                label = '段落上下文（自动抽取，未经语义审核） / Paragraph context (automatically sampled without semantic review)'
             if record.get(field):
                 lines.extend(['', label, record[field]])
     if row['annotation']['note']:

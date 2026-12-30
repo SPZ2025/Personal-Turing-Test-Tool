@@ -113,8 +113,8 @@ class StoreTests(unittest.TestCase):
     def test_pool_export_search_and_scoped_source(self):
         ds = self.store.upload(self.raw, 'two-authors.jsonl')
         cfg = dict(kind='corpus', mode='pools', author='A', dataset_id=ds['id'])
-        write_json(self.engine / 'protocol.json', dict(author='A', source_path=str(self.store.source(ds['id'])),
-                                                        source_sha256=ds['sha256']))
+        protocol = dict(author='A', source_path=str(self.store.source(ds['id'])), source_sha256=ds['sha256'])
+        write_json(self.engine / 'protocol.json', protocol)
         write_rows(self.engine / 'split_status.jsonl', [])
         write_rows(self.engine / 'pools/sentences.jsonl', [])
         write_rows(self.engine / 'pools/passages.jsonl', [])
@@ -137,8 +137,16 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(json.loads(archive.read('source_units.jsonl')), self.chapter)
             self.assertEqual(json.loads(archive.read('annotations.json')), [note])
             self.assertNotIn('paragraphs.jsonl', archive.namelist())
+            self.assertNotIn('pools/paragraph_questions.jsonl', archive.namelist())
             self.assertEqual(archive.read('pools/paragraphs.jsonl'),
                              (self.engine / 'pools/paragraphs.jsonl').read_bytes())
+
+        write_json(self.engine/'protocol.json', dict(protocol, fiction_sampling={'version': 1}))
+        question = dict(sample_id='CF001', masked_context='Before [MASK] After')
+        write_rows(self.engine/'pools/paragraph_questions.jsonl', [question])
+        with ZipFile(store.download(dict(cfg, genre='fiction'), self.engine, self.run)) as archive:
+            self.assertNotIn('paragraph_questions.jsonl', archive.namelist())
+            self.assertEqual(json.loads(archive.read('pools/paragraph_questions.jsonl')), question)
 
     def test_kept_export_scopes_chapters_and_reflects_latest_decisions(self):
         ds = self.store.upload(self.raw, 'chapters.jsonl')
@@ -178,6 +186,18 @@ class StoreTests(unittest.TestCase):
             self.assertIn('audit/boundary.jsonl', archive.namelist())
             self.assertNotIn('audit/unrelated.jsonl', archive.namelist())
             self.assertNotIn('pools/passages.jsonl', archive.namelist())
+            self.assertNotIn('paragraph_contexts.jsonl', archive.namelist())
+            self.assertNotIn('paragraph_questions.jsonl', archive.namelist())
+
+        write_json(self.engine/'protocol.json', dict(fiction_sampling={'version': 1}))
+        parent = dict(candidate_id='FP00001', text='A context')
+        write_rows(self.engine/'paragraph_contexts.jsonl', [parent])
+        question = dict(sample_id='CF001', masked_context='A [MASK]')
+        write_rows(self.engine/'paragraph_questions.jsonl', [question])
+        with ZipFile(store.download(dict(cfg, genre='fiction'), self.engine, self.run)) as archive:
+            self.assertEqual(json.loads(archive.read('paragraph_contexts.jsonl')), parent)
+            self.assertEqual(json.loads(archive.read('paragraph_questions.jsonl')), question)
+            self.assertEqual(archive.read('audit/paragraph.jsonl'), b'')
 
     def test_reading_copy_includes_original_context_and_checks_its_coordinates(self):
         ds = self.store.upload(self.raw, 'chapters.jsonl')

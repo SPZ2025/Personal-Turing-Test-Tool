@@ -150,6 +150,10 @@ def next_step(e, run):
               ('paragraph', 'paragraph-jobs', 'paragraphs.jsonl'),
               ('sentence', 'sentence-jobs', 'cascade_dataset.zip'))
     for stage, command, selected in stages:
+        if stage == 'paragraph' and e.fiction_settings(run):
+            if not (run / selected).exists():
+                return {'action': 'run_stage', 'stage': 'select-paragraphs'}
+            continue
         folder = run / 'jobs' / stage
         if not folder.exists():
             return {'action': 'run_stage', 'stage': command}

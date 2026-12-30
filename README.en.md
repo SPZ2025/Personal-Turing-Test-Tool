@@ -78,6 +78,7 @@ Start with `manifest.json` to check the counts. To find the original passage for
 | What you want | Files | How they relate |
 |---|---|---|
 | Passages, paragraphs and sentences | `passages.jsonl`, `paragraphs.jsonl`, `sentences.jsonl` | Each record is an accepted target. Use `unit_id` to find the source chapter and `source_spans` to reconstruct the target. Paragraphs include their parent context and sentences include their original paragraph. |
+| Blind paragraph completion (new fiction projects) | `paragraph_questions.jsonl` (under `pools/` in a quick preview) | Each record has only `sample_id` and `masked_context`. Give the model only `masked_context`, where `[MASK]` marks the missing paragraph. Afterwards, use `sample_id` to find the answer and full context in `paragraphs.jsonl`. |
 | Writing tasks | `tasks.jsonl`, `task_index.jsonl` | The first holds approved tasks. In the index, `task_line` is the one-based line number in `tasks.jsonl`, and `passage_id` matches the `sample_id` in `passages.jsonl`. |
 | Remaining text | `remaining_text.jsonl` | Nonblank stretches and their source positions after subtracting the three types of targets. These can include context shown during review and whole chapters held back for training. |
 | Whole chapters held back for training | `training_reserve.jsonl` | Contains chapters outside the extraction window that passed the duplicate checks. Use this file when you need material held back for RAG or LoRA. |
@@ -87,7 +88,7 @@ Start with `manifest.json` to check the counts. To find the original passage for
 
 ## Bring your own book
 
-Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Use Markdown headings for sections that should stay separate. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
+Save **one chapter per UTF-8 text file**, or use a standalone article as a single file. Name the file after the chapter, for example `01 The Sunday register.txt`. Start with the first paragraph of prose. Put each paragraph on its own line. Blank lines are optional. For Word or PDF, extract the text first. Markdown headings keep academic passages within a section. A fiction passage omits those headings and keeps all the prose in the story or chapter. [Sample chapter](examples/upload/chapter-01.en.txt) · [Supported formats](WORKBENCH.en.md#files-to-prepare)
 
 Under **Import text → Choose files**, choose or drop chapters from one work by one author. You can add files in batches, reorder chapters and remove individual files. Enter the title and author, check the chapter count and text in the preview, then click **Save and set up project**.
 
@@ -95,23 +96,25 @@ Under **Import text → Choose files**, choose or drop chapters from one work by
 
 Check the author. Choose **Academic and argumentative** to preserve a line of reasoning. Choose **Fiction and narrative** for scenes, character actions or an observer’s experiences in a personal essay. Select **Create project** to begin extraction.
 
-For every 500,000 source tokens by an author, the workbench targets 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The source and the review decisions determine the final counts. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
+For every 500,000 source tokens by an author, the workbench targets 40 passages, 60 paragraphs and 80 sentences. It samples consecutive chapters where possible. The workbench reports any shortfall and leaves the training reserve intact. [Sampling and training reserve](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
 
 ## Reviewed extraction
 
 A project first uses local E5 to prepare passage candidates. When the overview shows **Materials are ready for review**, choose **Review materials** to open the first group.
 
+**New fiction projects review passages and sentences and select paragraphs automatically.** First select whole stories or chapters. The sampler sets aside those selections and the training reserve, then draws a complete paragraph at random from each eligible stretch of about 800 E5 tokens in the remaining prose. Writing tasks still require independent review. Previews use the same paragraph method with three independent candidate pools. [Fiction sampling rules](METHODS.en.md#fiction-and-narrative)
+
 | Stage | What you see and decide |
 |---|---|
-| Passage | Read the full candidate passage. If a boundary is unclear, expand the surrounding text or locate the passage in its chapter. Can the opening reference be resolved within the passage? Does the ending cut off a necessary condition, list or exchange? Choose whether to keep it. |
-| Paragraph | In material still available after passage selection, read the candidate and its neighbors. Can you understand its subject and main point? Each unused parent passage can contribute at most one paragraph. |
+| Passage | Check both edges for truncation and locate the passage in its chapter if needed. Fiction may continue a previous chapter or end on a cliffhanger. For academic prose, also check for unresolved opening references or a missing condition at the end. |
+| Paragraph | Fiction skips this review. In an academic project, read the candidate and its neighbors in the remaining material. Can you understand its subject and main point? Each unused parent passage can contribute at most one paragraph. |
 | Sentence | Read the full source paragraph and the marked candidates from its interior. Keep a sentence that adds a specific claim, explanation, example or action, or choose **None of these candidates qualifies**. Each source paragraph contributes at most one sentence. |
 
 **Review a group by hand**
 
 1. **Find the candidate.** When a group has several items, pick one under **Jump to item** and click **Locate**. The page scrolls to that candidate’s heading. For a single item, scroll straight to the text.
 2. **Read in context.** Each passage opens in full. Choose **Large text** to enlarge the prose. Your browser remembers the setting. Expand **Read surrounding context** to check the boundaries or choose **Locate in full chapter** to see the highlighted text. Choose **Back to this item** to return.
-3. **Submit the group.** Mark each passage or paragraph **Keep** or **Exclude**. For sentences, select the ones that qualify or choose **None of these candidates qualifies**. The progress bar counts an item only when you have entered **both a decision and a reason**. When the group is complete, choose **Submit this group**.
+3. **Submit the group.** Mark each passage or academic paragraph **Keep** or **Exclude**. For sentences, select the ones that qualify or choose **None of these candidates qualifies**. The progress bar counts an item only when you have entered **both a decision and a reason**. When the group is complete, choose **Submit this group**.
 
 ![Manual passage review. The item selector and Locate button sit above the candidate text and the form for recording a decision and its reason.](docs/images/boundary-en.png)
 
@@ -144,6 +147,8 @@ To have a model review candidates or create writing tasks, choose **Use model** 
 
 ## How we select examples from a book
 
+The academic workflow illustrates how we developed segmentation and review. New fiction projects check for answers in other paragraph questions’ contexts during automatic selection.
+
 ### Where does the author change the subject?
 
 When a chapter is too long to use as one passage, where should a reader stop? Our first attempt used multilingual E5 to represent each paragraph as a vector and compare it with the next. An author moving from a claim to a concrete example can change both the vocabulary and the subject matter. Cutting there would separate the claim from its illustration. We widened the view, sliding a window along the chapter and comparing groups of paragraphs on either side to see whether the shift lasted. [Wang et al., Multilingual E5](https://arxiv.org/abs/2402.05672)
@@ -160,7 +165,9 @@ A reader trying to fill a gap needs context of their own. If the preceding sente
 
 Some problems only became visible when we read the questions together. The easiest to spot was a paragraph selected twice, or a short selection contained within a longer one. A subtler case involved two distinct targets. Reading the background supplied with the first question gave the reader the very paragraph they were supposed to write for the second.
 
-Reviewed extraction checks both source positions and wording to exclude targets that overlap, match or contain one another. Each unused parent passage can contribute one paragraph at most, and each source paragraph can contribute at most one sentence. Before paragraph review, we also check in both directions whether one paragraph question’s full answer appears in the background supplied with another. This lets us keep the context a reader needs to attempt each question on its own terms.
+Reviewed extraction checks both source positions and wording to exclude targets that overlap, match or contain one another. Each unused parent passage can contribute one paragraph at most, and each source paragraph can contribute at most one sentence. Before selecting paragraphs, we also check in both directions whether one paragraph question’s full answer appears in the background supplied with another. This lets us keep the context a reader needs to attempt each question on its own terms.
+
+Quick previews allow the same source positions across pools. Each pool still checks for duplicates, and the paragraph pool checks for answers in other questions’ contexts in both directions.
 
 ## Documentation
 

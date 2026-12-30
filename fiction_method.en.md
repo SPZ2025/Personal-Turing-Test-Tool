@@ -38,8 +38,8 @@ This short scene was written for the example. A-Xiu hides the letter and her fat
 
 ## Generate tasks in the workbench
 
-1. Choose **Fiction and narrative** when creating the project. You can import fiction and essays by the same author together. JSONL records can specify `literary_form`. [How mixed collections are sampled](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
-2. Complete reviewed extraction and select **Create tasks for all passages** on the overview. Choose **Use model** to [connect a model](README.en.md#connect-a-model). Run one step or select **Run remaining writing steps** and leave the page open. You can also import an **External response**.
+1. Choose **Fiction and narrative** when creating the project. Supply one story or chapter per record. Each selected passage uses its full body text. You can import fiction and essays by the same author together. JSONL records can specify `literary_form`. [How mixed collections are sampled](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
+2. Review the passages and sentences. New projects draw paragraphs automatically. Select **Create tasks for all passages** on the overview. Choose **Use model** to [connect a model](README.en.md#connect-a-model). Run one step or select **Run remaining writing steps** and leave the page open. You can also import an **External response**.
 3. Select **Download project ZIP**. In `task_index.jsonl`, `task_line` gives the one-based line in `tasks.jsonl`. Match `passage_id` to `sample_id` in `passages.jsonl` to retrieve the original.
 
 ## Checking characters and viewpoint

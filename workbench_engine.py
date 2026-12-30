@@ -171,6 +171,8 @@ def _archive_complete(run):
         'split_status.jsonl', 'passage_selection.json', 'paragraph_selection.json',
         'sentence_selection.json', 'audit/boundary.jsonl', 'audit/paragraph.jsonl', 'audit/sentence.jsonl',
     }
+    if (run/'protocol.json').is_file() and 'fiction_sampling' in json.loads((run/'protocol.json').read_text(encoding='utf-8-sig')):
+        expected.update(['paragraph_contexts.jsonl', 'paragraph_questions.jsonl'])
     try:
         with ZipFile(run/'cascade_dataset.zip') as archive:
             return expected <= set(archive.namelist()) and archive.testzip() is None

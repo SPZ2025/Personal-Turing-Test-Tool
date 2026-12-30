@@ -58,7 +58,7 @@ def _scope(weights, needs, budget, preferred=()):
     return [weights[i][1] for i in range(best[1], best[2]+1)]
 
 
-def plan(engine, chapters, mode, sentence_cap=None, *, preferred=()):
+def plan(engine, chapters, mode, sentence_cap=None, *, preferred=(), whole_units=False):
     weights = []
     for uid, group in groupby(chapters, key=lambda c: c['unit_id']):
         sections = list(group)
@@ -71,8 +71,14 @@ def plan(engine, chapters, mode, sentence_cap=None, *, preferred=()):
             # One candidate parent can provide at most one paragraph; count
             # natural blocks with substantial text as an upper-bound estimate.
             blocks = [c['text'][a:b] for a, b in engine.paragraphs(c['text'])]
-            parent_slots += min(max(1, p), sum(engine.count(b) >= 100 for b in blocks))
+            if whole_units:
+                # The 800-token estimate applies only to paragraph backgrounds.
+                parent_slots += min(n // 600, p, sum(100 <= engine.count(b) <= 200 for b in blocks[1:-1]))
+            else:
+                parent_slots += min(max(1, p), sum(engine.count(b) >= 100 for b in blocks))
             sentence_slots += sum(len(engine.sentence_ranges(b)) >= 3 for b in blocks)
+        if whole_units:
+            passage_slots = 1  # All sections of one story/chapter leave the pool together.
         weights.append((sections[0]['document_id'], uid, tokens, passage_slots, parent_slots, sentence_slots))
     total = sum(w[2] for w in weights)
     targets = targets_for_tokens(total)

@@ -151,6 +151,29 @@ class DeliveryTests(unittest.TestCase):
                             covered[a:b] = [True]*(b-a)
                         self.assertTrue(all(was_kept or c.isspace() for was_kept,c in zip(covered,source)))
 
+    def test_automatic_fiction_paragraphs_keep_their_unreviewed_status(self):
+        pid, _ = create_sample(self.app, passage_count=0)
+        engine = self.app.folder(pid)/'engine'
+        save(engine/'protocol.json', dict(fiction_sampling={'version': 1}))
+        path = engine/'paragraphs.jsonl'
+        paragraph = dict(read(path), complete_natural_paragraph=True, semantic_review='unreviewed')
+        rows(path, [paragraph])
+        with ZipFile(self.app.delivery_zip(pid)) as archive:
+            manifest = json.loads(archive.read('manifest.json'))
+            self.assertIn('without semantic review', manifest['selection'])
+            self.assertEqual(manifest['counts']['paragraph_questions'], 1)
+            self.assertEqual(json.loads(archive.read('paragraphs.jsonl')), paragraph)
+            question = json.loads(archive.read('paragraph_questions.jsonl'))
+            before, after = paragraph['context'].split(paragraph['text'])
+            self.assertEqual(question, dict(sample_id=paragraph['sample_id'], masked_context=before+'[MASK]'+after))
+        repeated = paragraph['source_spans'][0][0] + paragraph['text'].index('。')
+        rows(path, [dict(paragraph, text='。', source_spans=[[repeated, repeated+1]])])
+        with self.assertRaisesRegex(ApiError, 'Cannot mask a unique paragraph'):
+            self.app.delivery_zip(pid)
+        rows(path, [dict(paragraph, paragraph_review={})])
+        with self.assertRaisesRegex(ApiError, 'Invalid review status'):
+            self.app.delivery_zip(pid)
+
     def test_parent_with_no_passages_and_failed_task_audits_are_valid_empty_results(self):
         pid, _ = create_sample(self.app, passage_count=0)
         with self.assertRaises(ApiError):

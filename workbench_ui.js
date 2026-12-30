@@ -286,7 +286,7 @@
   }
   function guidePage(ctx) {
     const stages=[
-      ['审核语料','Review materials','创建项目时选定原文、作者和文体。语料审核按篇幅、段落、句子的顺序进行。待审核时可自己判断、调用已配置的模型或导入外部答卷。','Create a project for one source collection, author and genre. Review passages, paragraphs and sentences in sequence, by hand, with a model, or by importing responses.'],
+      ['审核语料','Review materials','新建小说项目只需审核篇幅边界和句子，段落自动抽取。学术项目依次审核篇幅、段落和句子。可自行判断、调用已配置的模型或导入外部答卷。','New fiction projects review passage boundaries and sentences, with automatic paragraph sampling. Academic projects review passages, paragraphs and sentences in order. Review by hand, use a connected model or import responses.'],
       ['为全部入选篇幅构题','Create tasks for the selected passages','回到项目总览开始构题。每个篇幅都进入构题流程，题面通过审核后保留，并记录它对应的篇幅。','Start task generation from the project overview. Each selected passage is considered for a writing task. Approved tasks are indexed to their source passages.'],
       ['核对并下载一个 ZIP','Check the contents and download one ZIP','在项目总览核对篇幅、段落、句子、写作任务和训练留用整章的实际数量，再下载项目成果包。包中还附有扣除三类目标后的原文余段。','Check the counts for passages, paragraphs, sentences, writing tasks and untouched training chapters on the project overview, then download the project ZIP. It also includes the text left after subtracting the three target types.']
     ];
@@ -835,6 +835,9 @@
     const prompt = promptSelect(['en','zh'].includes(requestedLanguage)?requestedLanguage:language.code);
     const options = node('details','',node('summary','',T('调整筛选选项','Selection options')),
       node('div','fields',field(T('审核语言','Review language'),prompt)));
+    const fictionInfo = node('p','',T(
+      '每个输入单元应是一篇短篇小说或一章。审核篇幅边界后，系统从剩余原文切出约 800 个 E5 tokens 的片段，随机抽取 100–200 tokens 的完整自然段，前后各留至少 100 tokens。段落免审，下一步审核句子。',
+      'Use one short story or chapter per input unit. Once you review the passage boundaries, the workbench divides the remaining text into excerpts of about 800 E5 tokens. It randomly selects complete paragraphs of 100–200 tokens with at least 100 tokens on each side. You skip paragraph review and review sentences next.'));
     const reviewInfo = node('p','muted',health.model_service ?
       T('进入审核阶段后，可在审阅页使用已连接的模型。','When a review is ready, you can use the connected model in the review workspace.') :
       T('进入审核阶段后需要提交审核意见，流程才会继续。','Once a review is ready, it needs a decision before extraction can continue.'));
@@ -842,6 +845,7 @@
     const submit = button(T('创建项目','Create project'),true,'submit');
     function updateMode() {
       options.hidden = reviewInfo.hidden = preview.checked;
+      fictionInfo.hidden = preview.checked || genre.value!=='fiction';
       prompt.disabled = preview.checked;
       submit.replaceChildren(preview.checked?T('生成预览','Generate preview'):T('创建项目','Create project'));
     }
@@ -850,7 +854,7 @@
       return {kind:'corpus',dataset_id:ds.value,author:author.value,genre:genre.value,mode:preview.checked?'pools':'reviewed',
         prompt_language:prompt.value};
     }
-    preview.onchange=updateMode;
+    preview.onchange=genre.onchange=updateMode;
     updateMode();
     const requirement = health.model_ready ? null : panel(node('h2','',T('启动时选一下切分模型','Choose the extraction model at startup')),
       node('p','',T('作品已经保存在文库。用项目内的 multilingual-e5-small 模型文件夹重新启动工作台，然后从文库打开这部作品继续提取。','Your work is saved in the library. Restart the workbench with your multilingual-e5-small folder, then open this work in the library to continue.')),
@@ -865,7 +869,7 @@
     const form = node('form','stack',
       panel(node('h2','',T('选择原文','Choose the source')),
         node('div','fields',field(T('作品','Work'),ds),field(T('作者','Author'),author),field(T('文体','Text type'),genre)),sourceInfo),
-      panel(node('h2','',T('语料审核','Material review')),reviewInfo,options),
+      panel(node('h2','',T('语料审核','Material review')),fictionInfo,reviewInfo,options),
       panel(node('h2','',T('提取规模与训练留量','Sampling and training reserve')),
         node('p','',T('按所选作者的原文 token 数等比例计算目标，集中取样，留用整章随成果包交付。','Targets scale with the selected author’s source tokens. Untouched training chapters are included in the project ZIP.')),
         node('p','',T('25 万 tokens 对应 20 篇幅、30 段落、40 句子；50 万对应 40、60、80。','250,000 tokens target 20 passages, 30 paragraphs and 40 sentences. At 500,000 tokens the targets are 40, 60 and 80.')),
@@ -1146,7 +1150,10 @@
   function chooseOne(name,options) {
     return select(name,[option('','请选择','Choose'),...options.map(values=>option(...values))]);
   }
-  function instruction(stage) {
+  function instruction(stage,wholeUnit) {
+    if (stage==='boundary' && wholeUnit) return T(
+      '这是一篇作品或一整章。只查首尾有无残损、截断或混入标题和编者说明。承接前文、对话开场和开放结局都可以保留。边界无法确认时请选择「排除」。',
+      'Check the beginning and end of this story or chapter for missing text, damage, headings or editorial material. Continuations, opening dialogue and open endings are allowed. Exclude it if the boundaries are uncertain.');
     const hints={
       boundary:['通读篇幅正文，判断从这里开始、到这里结束能否独立读懂。需要时可展开前后文核对。若开头有片外指代，结尾截断句子、引语或必要条件，或边界无法确认，请选「排除」。',
         'Read the full passage and decide whether it stands on its own from beginning to end. Expand the surrounding context if needed. Exclude it if the opening depends on an outside reference, the ending cuts off a sentence, quotation or condition, or the boundary is uncertain.'],
@@ -1385,7 +1392,7 @@
     gauge.max=Math.max(1,groups.length);
     gauge.setAttribute('aria-hidden','true');
     const brief=corpus?node('div','review-brief',
-      node('div','review-instructions',node('h2','',T('手动审核','Review by hand')),node('p','',instruction(stage))),
+      node('div','review-instructions',node('h2','',T('手动审核','Review by hand')),node('p','',instruction(stage,packet.groups?.[0]?.whole_unit))),
       node('div','review-counter',progress,gauge)):null;
     function updateProgress(){
       if(!corpus)return;
@@ -1513,7 +1520,7 @@
     return out;
   }
   // Context text is formed by concatenating half-open Unicode code-point ranges of the chapter.
-  function contextView(record) {
+  function contextView(record,automaticParagraph) {
     const text=record.paragraph||record.context;
     if(!text) return null;
     const ranges=record.paragraph_source_spans||record.context_source_spans||[];
@@ -1525,6 +1532,10 @@
         if(start<end) highlights.push([offset+start-a,offset+end-a]);
       }
       offset+=b-a;
+    }
+    if(automaticParagraph) {
+      const count=record.context_token_count?' · '+record.context_token_count+' tokens':'';
+      return readingSection('段落上下文'+count,'Paragraph context'+count,highlightSpans(text,highlights));
     }
     return readingSection(record.paragraph?'所在自然段':'所在篇幅',record.paragraph?'Source paragraph':'Parent passage',highlightSpans(text,highlights));
   }
@@ -1629,6 +1640,10 @@
     const record=item.record;
     const title=record.chapter_title||record.unit_title;
     const labels={passages:['篇幅正文','Passage'],paragraphs:['目标段落','Target paragraph'],sentences:['目标句子','Target sentence'],drafts:['写作正文','Draft']};
+    const automaticParagraph=kind==='paragraphs' && record.complete_natural_paragraph && record.semantic_review==='unreviewed';
+    if(automaticParagraph) {
+      labels.paragraphs=['完整自然段 · 自动抽取，未经语义审核','Complete paragraph · Automatically sampled without semantic review'];
+    }
     const body=kind==='tasks'?taskText(record):readingSection(...labels[kind],prose(record.text));
     const titleNode=title || (kind==='tasks'?T('写作题面','Writing task'):term(kind));
     const origin=item.source?.source||item.source?.source_text;
@@ -1636,7 +1651,7 @@
     return node('article','panel stack reader-card',
       node('div','reader-item-heading',node('h2','',titleNode),
         record.token_count?node('small','reading-count',String(record.token_count),' tokens'):null),
-      copy,contextView(record),
+      copy,contextView(record,automaticParagraph),
       chapterView(ctx,dataset,record),annotate(ctx,id,kind,item,annotation,onSaved),
       disclosure('技术信息与来源坐标','Technical details and source offsets',
         node('pre','copybox',JSON.stringify({id:item.id,record,...(item.binding?{binding:item.binding}:{})},null,2))));
@@ -1719,7 +1734,7 @@
     if(item)nav.append(jumpReview);
     show(ctx,runBack(projectId),heading(cfg.mode==='pools'?T('浏览候选','Browse candidates'):T('浏览项目材料','Browse project materials')),node('p','muted',
       cfg.mode==='pools'?T('可用阅读标记和备注比较候选。在项目总览中可以用同一份原文创建正式审核项目。','Use reading marks and notes to compare candidates. Start a reviewed project with this source from the project overview.'):
-        T('阅读标记与备注供个人复核。成果包收录通过流程审核的材料。','Reading marks and notes are for personal follow-up. The project ZIP includes the materials approved during review.')),
+        T('阅读标记和备注仅供个人复核，不影响成果包内容。','Personal reading marks and notes do not affect the contents of the project ZIP.')),
       tabs,node('div','desk-layout',index,inspector));
   }
 

@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from fiction_sampling import paragraph_questions
 from source_utils import source_excerpt
 from task_stage import check_row as check_fiction_row
 from tools.argument_aware.pipeline import validate_task as validate_academic_task
@@ -245,6 +246,11 @@ def write_archive(folder, parent, child, source, state):
     require(units and snapshot_ids == units.keys(), 'The corpus source snapshot is incomplete')
     counts = state['counts'].copy()
     targets, occupied = _read_corpus(engine, units, counts)
+    protocol = _inside(engine, 'protocol.json')
+    automatic = protocol.is_file() and 'fiction_sampling' in _json(protocol)
+    if automatic:
+        require(all(row.get('semantic_review') == 'unreviewed' and 'paragraph_review' not in row
+                    for row in targets['paragraphs']), 'Invalid review status for automatically sampled paragraphs')
     reserve = _reserve(engine, units, occupied, counts['training_reserve'])
     child_engine = _inside(child_folder, 'engine') if child else None
     tasks, index = _tasks(child, child_engine, targets['passages'], counts['tasks'])
@@ -255,6 +261,9 @@ def write_archive(folder, parent, child, source, state):
         with ZipFile(path, 'w', ZIP_DEFLATED) as archive:
             for name, rows in targets.items():
                 _write_rows(archive, name, rows)
+            if automatic:
+                _write_rows(archive, 'paragraph_questions', paragraph_questions(targets['paragraphs']))
+                counts['paragraph_questions'] = len(targets['paragraphs'])
             _write_rows(archive, 'tasks', tasks)
             _write_rows(archive, 'task_index', index)
             _write_rows(archive, 'training_reserve', reserve)
@@ -269,7 +278,9 @@ def write_archive(folder, parent, child, source, state):
                             author=cfg['author'], genre=cfg['genre'],
                             counts=dict(counts, remaining_text=remaining_count, source_units=len(units)),
                             passages_without_approved_task=missing,
-                            selection='All pipeline-approved outputs, independently of reader annotations.',
+                            selection=('All pipeline outputs, independently of reader annotations. '
+                                       'Fiction paragraphs are sampled automatically without semantic review.'
+                                       if automatic else 'All pipeline-approved outputs, independently of reader annotations.'),
                             task_binding='Join task_index.task_line (one-based) to tasks.jsonl and passage_id to passages.sample_id.',
                             remaining_text='Nonblank contiguous regions of original chapters after subtracting only target spans. May contain review context or whole training chapters.',
                             training_reserve='Whole chapters held out from extraction and screened for exposure by the sampling pipeline.',
