@@ -1,7 +1,5 @@
 # Runtime inventory. Reuse the existing environment; do not auto-install/upgrade.
-numpy
+-r requirements-core.txt
 torch
-tokenizers
 transformers
 sentence-transformers
-markdown-it-py

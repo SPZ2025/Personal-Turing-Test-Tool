@@ -42,6 +42,8 @@ python3 -m venv .venv
 
 打开终端打印的网址。环境和模型只需准备一次，之后再次使用时执行最后一行即可。
 
+如果已有环境报错 `'tokenizers.Tokenizer' object has no attribute 'encode'`，请关闭工作台，在更新后的项目目录中重新执行上方对应系统的 `pip install -r requirements.txt` 那一行，再启动工作台。该命令会安装[与取材流程兼容的分词器版本](requirements-core.txt)，无需重新下载 E5 模型。
+
 ## 启动工作台
 
 工作台在你自己的电脑上运行。在 GitHub 仓库首页选 **Code → Download ZIP**，解压整个项目。首次使用请先完成[安装](#首次安装)。

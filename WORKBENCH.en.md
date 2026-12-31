@@ -42,6 +42,8 @@ python3 -m venv .venv
 
 Open the address printed in the terminal. Once you have the environment and model, only the last command is needed on subsequent launches.
 
+If an existing environment reports `'tokenizers.Tokenizer' object has no attribute 'encode'`, close the workbench. In the updated project directory, rerun the `pip install -r requirements.txt` line for your system above, then restart the workbench. This installs the [compatible tokenizer version](requirements-core.txt). You can reuse the existing E5 model.
+
 ## Start the workbench
 
 The workbench runs on your own computer. On the GitHub repository home page, choose **Code → Download ZIP** and extract the project. On your first run, follow the [setup instructions](#first-time-setup).

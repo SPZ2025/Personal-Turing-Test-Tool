@@ -1,0 +1,5 @@
+# Shared by the workbench and offline CI. Both pipelines use Tokenizer.encode,
+# which is absent in tokenizers 1.0.1. Keep E5 token counts reproducible.
+tokenizers==0.23.3
+numpy
+markdown-it-py
