@@ -1,12 +1,15 @@
 """Local-only REST workbench for corpus preparation, reviews, tasks and exports."""
 import argparse
+import errno
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import os
 from pathlib import Path
 import re
+from secrets import token_hex
 import shutil
+from threading import Lock
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import review_client
@@ -55,9 +58,10 @@ def invalid_number(_):
 
 
 def make_handler(app, provider=None):
-    # Each server instance owns a session-only connection. In-flight requests
-    # keep the configuration they started with when another tab changes it.
-    connection = [provider]
+    # Rotate an opaque version even on a key-only edit or a server restart.
+    # Replace the whole snapshot so in-flight requests keep their recipient.
+    connection_lock = Lock()
+    connection = (dict(provider) if provider else None, token_hex(16))
     class Handler(BaseHTTPRequestHandler):
         server_version = 'APT-Workbench/1'
         timeout = 45
@@ -126,6 +130,7 @@ def make_handler(app, provider=None):
                 raise ApiError(403,'wrong_origin','Cross-origin requests are disabled.')
 
         def handle_route(self):
+            nonlocal connection
             self.guard()
             url = urlsplit(self.path)
             path = url.path
@@ -161,6 +166,7 @@ def make_handler(app, provider=None):
                 return
             s=[unquote(piece) for piece in path[len(prefix):].split('/')]
             if s==['model-connection']:
+                replacement=None
                 if method=='PUT':
                     b=self.body()
                     allow_fields(b,('endpoint','model','key','allow_remote_http'))
@@ -173,15 +179,20 @@ def make_handler(app, provider=None):
                     endpoint=review_client.chat_endpoint(endpoint,allow_remote_http=consent)
                     if key is not None and (not isinstance(key,str) or len(key)>8192 or any(ord(c)<32 for c in key)):
                         raise ValueError('Invalid credential.')
-                    connection[0]=dict(endpoint=endpoint,model=model.strip(),key=key or None)
-                elif method=='DELETE':
-                    connection[0]=None
-                cfg=connection[0]
-                return self.send_data(dict(configured=bool(cfg),service=urlsplit(cfg['endpoint']).hostname if cfg else None,
+                    replacement=dict(endpoint=endpoint,model=model.strip(),key=key or None)
+                with connection_lock:
+                    if method in ('PUT','DELETE'):
+                        connection=(replacement,token_hex(16))
+                    cfg,version=connection
+                # Provider paths may include private deployment identifiers.
+                addr=urlsplit(cfg['endpoint']) if cfg else None
+                return self.send_data(dict(configured=bool(cfg),version=version,service=addr.hostname if addr else None,
+                                           destination=f'{addr.scheme}://{addr.netloc.rpartition("@")[2]}' if addr else None,
                                            model=cfg['model'] if cfg else None))
-            provider=connection[0]
             if method=='GET' and s==['health']:
-                return self.send_data(dict(version='1',model_ready=app.model_ready(),model_service=bool(provider),
+                with connection_lock:
+                    configured=bool(connection[0])
+                return self.send_data(dict(version='1',model_ready=app.model_ready(),model_service=configured,
                                            max_upload_bytes=MAX_UPLOAD))
             if s==['datasets']:
                 if method=='GET':
@@ -273,7 +284,14 @@ def make_handler(app, provider=None):
                     allow_fields(b,('owner','ttl_seconds'))
                     return self.send_data(app.claim(rid,jid,b.get('owner'),b.get('ttl_seconds',300)))
                 if tail[2:]==['execute'] and method=='POST':
-                    allow_fields(self.body(optional=True),())
+                    b=self.body(optional=True)
+                    allow_fields(b,('connection_version',))
+                    # Match and pin the displayed recipient before claiming a job.
+                    # Older API clients may omit the version to use the current one.
+                    with connection_lock:
+                        provider,version=connection
+                        if b.get('connection_version',version)!=version:
+                            raise ApiError(409,'model_connection_changed','The model connection changed. Check the recipient and try again.')
                     if not provider:
                         raise ApiError(409,'model_service_unconfigured','Open the model settings on the review page to connect a model.')
                     job=next((j for j in app.pending(rid) if j['id']==jid),None)
@@ -294,6 +312,16 @@ def make_handler(app, provider=None):
                             if file.exists() and read(file)['token']==lease['token']:
                                 file.unlink()
                     return self.send_data(run)
+            if tail==['paragraph-questions'] and method=='GET':
+                cfg, work, _ = app.output(rid)
+                path = artifacts.question_file(cfg, work)
+                if path is None or not path.is_file():
+                    raise ApiError(404, 'questions_unavailable', 'This project has no separate question file.')
+                allow_fields(query, ('offset', 'sample_id'))
+                if 'offset' in query and 'sample_id' in query:
+                    raise ValueError('Choose either offset or sample_id')
+                offset = integer(int(param('offset','0')), 'offset', 0, 2**31-1)
+                return self.send_data(artifacts.paragraph_question(path, offset, param('sample_id','')))
             if tail and tail[0] in ('results','annotations','download'):
                 cfg, work, folder=app.output(rid)
                 if len(tail) in (2,3) and tail[0]=='results' and method=='GET':
@@ -339,7 +367,7 @@ def make_handler(app, provider=None):
         def dispatch(self):
             try:
                 self.handle_route()
-            except (ConnectionResetError,BrokenPipeError,TimeoutError):
+            except (ConnectionResetError,ConnectionAbortedError,BrokenPipeError,TimeoutError):
                 self.close_connection=True
             except ApiError as error:
                 self.send_data({'error':{'code':error.code,'message':str(error)}},error.status)
@@ -376,7 +404,14 @@ def main():
     with workspace_lock(a.data_dir):
         app=Workbench(a.data_dir,a.model_path or configured_model())
         try:
-            with ThreadingHTTPServer(('127.0.0.1',a.port),make_handler(app,provider)) as server:
+            try:
+                server = ThreadingHTTPServer(('127.0.0.1',a.port),make_handler(app,provider))
+            except OSError as error:
+                if error.errno == errno.EADDRINUSE or getattr(error, 'winerror', None) == 10048:
+                    parser.error(f'端口 {a.port} 已占用，添加 --port 0 自动选择空闲端口。'
+                                 f' Port {a.port} is busy. Retry with --port 0 to choose a free port.')
+                raise
+            with server:
                 print(f'http://127.0.0.1:{server.server_port}/',flush=True)
                 try:
                     server.serve_forever()

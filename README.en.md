@@ -76,8 +76,19 @@ To find the librarian’s sentence from the example above, follow these steps.
 
 1. Choose **English** in the top right, then **Try a sample**. If you already have a project, use **Import text → Use a sample text**.
 2. Change **Text type** from **Academic and argumentative** to **Fiction and narrative**. For this exercise, we’re reading the library notes as a narrative.
-3. Open **Advanced options** near the bottom, check **Preview candidates only** and choose **Generate preview**.
+3. The sample opens in **Candidate preview**. Choose **Generate preview**. You can skip API keys and reviews.
 4. Open **Browse candidates → Sentences**. You’ll see the original sentence in context. This is a reading view with the answer visible.
+
+Want to try writing a paragraph yourself? Choose **Prompt only** on the project overview. What would you put at `[MASK]`? Once you’ve written it, choose **Exit and reveal answer** to compare it with the original.
+
+<details>
+<summary>Try the paragraph here</summary>
+
+![A paragraph prompt from the reading room sample. The green MASK shows where your paragraph goes.](docs/images/prompt-en.png)
+
+Finished writing? [Compare your version with the second paragraph of The Sunday register](examples/upload/chapter-01.en.txt).
+
+</details>
 
 This preview yields one passage, one paragraph and one sentence. All three can come from the same chapter. For a dataset with writing tasks, go back to the overview and choose **Create reviewed project**.
 
@@ -87,7 +98,7 @@ This preview yields one passage, one paragraph and one sentence. All three can c
 
 Save one story or chapter per UTF-8 `.txt` or `.md` file. Its filename becomes the chapter title. Start each paragraph on a new line. If you copied text from a PDF, join lines that wrap in the middle of a paragraph. You can also paste a single text. [Sample TXT](examples/upload/chapter-01.en.txt) · [Multiple works and JSONL](WORKBENCH.en.md#files-to-prepare)
 
-Under **Import text → Choose files**, add chapters from one work by one author. Enter the title and author, check the order and text, and choose **Save and set up project**. Select the text type, leave preview unchecked and choose **Create project**.
+Under **Import text → Choose files**, add chapters from one work by one author. Enter the title and author, check the order and text, and choose **Save and set up project**. Select **Reviewed project**, check the text type and review language, then choose **Create project**.
 
 | Material | How the workbench selects text | What you can ask a writer to do |
 |---|---|---|
@@ -98,7 +109,7 @@ Under **Import text → Choose files**, add chapters from one work by one author
 
 Choose **Review materials** on the overview. Check whether the passage starts and ends cleanly, how each academic paragraph fits its surroundings, and what each sentence adds. Fiction projects skip paragraph review. Choose **Locate in full chapter** to read further.
 
-Enter a decision and a reason, then choose **Submit this group**. The progress bar counts filled entries. **Refreshing or closing the page loses unsubmitted edits.** Personal reading notes and flags in the results reader are separate from review decisions.
+Choose **Go to decision** to enter a decision and a reason. When the counter reads “Filled 1/1”, there’s one more step. Choose **Go to submission**, then **Submit this group**. Look for “Group submitted” before leaving. Drafts stay in this tab only. Refreshing or closing it discards them. Reading marks and notes are for your own reference.
 
 <details>
 <summary>See the import and review screens</summary>
@@ -115,13 +126,18 @@ Enter a decision and a reason, then choose **Submit this group**. The progress b
 
 If you keep any passages, choose **Create tasks for all passages** on the overview. Connect a model or have independent contributors submit the analysis, task and review separately. Only approved prompts go into the package. If no passages qualify, the workbench skips this stage and you can download the other results.
 
+### Work with an independent reviewer
+
+You can keep going without a model connection. Choose **External response** during review or **Copy packet and import response** during task creation. Use **Copy instructions and materials** to send the packet to the reviewer for that step. Paste their JSON into the response box and check any flagged fields or IDs. **Packets may include source text. Use Copy prompt for a blind paragraph test.**
+
 ### Connect a model
 
-On a review or writing page, choose **Use model → Review and writing model settings**. Enter a provider’s `/v1` base URL or full Chat Completions endpoint, model name and any required key. Check the address and choose **Save connection**. These settings last until the local workbench service stops. **Tabs on the same service share one connection.** Configure and run it in the same tab. Another tab can change the connection while the old model name is still on screen.
+On a review or writing page, choose **Connect model**. Enter the provider’s `/v1` base URL or full Chat Completions endpoint, model name and any required key. Check the address and choose **Save connection**. These settings last until the local workbench service stops. **Tabs on the same service share one connection.** Check the destination beside the run button. If another tab changed the connection, the workbench pauses so you can check the new settings. You’ll need to run the step again after confirming.
 
 - **Run this step with the model** sends the current material and instructions to the configured service and submits the returned answer. Check that you’re comfortable sharing these excerpts with that service.
 - **Run remaining writing steps** sends each subsequent task, including revisions. Keep the page open. Choose **Pause after this step** when needed.
-- **External response** lets you work elsewhere. Expand **Original review packet**, follow the instructions in the packet and paste the resulting JSON into the response field. [Troubleshoot a connection](WORKBENCH.en.md#troubleshoot-a-model-connection)
+
+If you get stuck, try the [startup checks](WORKBENCH.en.md#start-the-workbench) or [troubleshoot a model connection](WORKBENCH.en.md#troubleshoot-a-model-connection).
 
 ## Inside the project ZIP
 

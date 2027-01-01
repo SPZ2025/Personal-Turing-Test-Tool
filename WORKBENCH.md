@@ -46,6 +46,10 @@ python3 -m venv .venv
 
 ## 启动工作台
 
+想知道还缺哪一步？Windows 在项目目录的 PowerShell 运行 `.\Start-Workbench.cmd --check`，macOS 或 Linux 运行 `.venv/bin/python -B start_workbench.py --check`。依次检查 Python 和依赖、E5 文件、本地端口或已有会话。看到 `[!]`，先处理它下面那条提示。检查不会启动工作台或运行推理。
+
+Windows 在检查命令后加 `--copy` 可以复制诊断摘要，里面不含私有路径、原文或密钥。使用自定义目录或固定端口时，可在 Python 版检查命令后加 `--model-path 你的模型目录 --port 8000`。端口被占用时，用 `workbench.py --port 0` 自动选一个空闲端口。
+
 工作台在你自己的电脑上运行。在 GitHub 仓库首页选 **Code → Download ZIP**，解压整个项目。首次使用请先完成[安装](#首次安装)。
 
 在 Windows 上，双击解压目录里的 **Start-Workbench.cmd**，标准安装会自动识别 Python 环境和本地 E5 模型。启动器会选一个可用端口，并在浏览器里打开工作台。**上传原文、生成、审阅和导出都在这个页面完成。** 如果浏览器没有自动打开，把启动窗口里显示的完整网址复制到浏览器。使用期间请保持启动窗口开启。
@@ -73,9 +77,13 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 
 手动审核时，一组有多条候选就可以在「跳至本组材料」选择条目，点「定位」跳到该条标题。每条篇幅默认展示完整正文。要核对切口，展开「查看前后文」。要看整章，点「在全章中定位」，读完点「返回本条」继续填写判断和依据。整组填完后点「提交本组判断」。
 
-进度条统计已同时填写判断和依据的条目。提交前仍可修改。阅读原章、审核候选或浏览成果时，点击「大字阅读」可以放大正文，浏览器会记住这个字号偏好。
+「到判断区」和「回到阅读处」可以在长文与表单之间跳转。「已填」统计已同时填写判断和依据的条目。点「到提交区」后仍需提交。草稿只在当前标签页临时保留。手填判断、外部答卷和未保存备注有改动时，工作台会请求浏览器在离页前提醒你。部分浏览器可能不弹窗，请以提交回执为准。点击「大字阅读」可以放大正文，浏览器会记住字号偏好。
 
-需要查一条句子的出处时，从项目进入材料阅读页，展开「在全章中定位」。这里的个人标记和备注供回看使用，最终包依据逐项审核的结果生成。只想查看切分效果时可选「仅预览候选」。之后可以用同一份原文创建正式项目并开始审核。[成果包文件对照](README.md#成果包内容)
+只想试一试时，在设置页选「候选预览」。之后可以用同一份原文创建正式项目。查看出处时进入材料阅读页，展开「在全章中定位」。窄屏的检索和筛选放在「目录」里。个人标记和备注供回看使用，不会改变审核结果。
+
+新建的小说项目抽到段落后，预览和正式项目的总览都有「只看题面」。点「复制题面」只复制带 `[MASK]` 的正文。**给写作者发复制出的文字。** 本机网页仍可退出查看答案，完整 ZIP 还含原章。[成果包文件对照](README.md#成果包内容)
+
+未连接模型时，构题页默认显示「复制材料并导入答卷」。先点「复制本次要求与材料」，再请独立审核者根据该环节的要求返回 JSON。页面只示意第一条记录，实际需要包含每个编号。若提示 `results[0].id`，请检查第一条记录的编号。学术构题需另填独立审核者标识和实际模型名。
 
 ## 按作者分配规模与训练原文
 
@@ -109,6 +117,7 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 | 分页或单条查看结果 | `GET /runs/{id}/results/{kind}` · `GET /runs/{id}/results/{kind}/{item_id}` |
 | 在待审核候选的原章定位 | `GET /runs/{id}/jobs/{job}/source?candidate_id=…` |
 | 阅读当前篇幅审核组的完整候选正文 | `GET /runs/{id}/jobs/{job}/passages` |
+| 只取一条小说段落题面 | `GET /runs/{id}/paragraph-questions?offset=0`，也可改用 `?sample_id=…`。返回 `offset`、`total` 和只含 `masked_context` 的条目列表 `items` |
 | 读取所选作者的首章摘录 | `GET /datasets/{id}/excerpt?author=…` |
 | 查阅标注、保存单条结论 | `GET /runs/{id}/annotations` · `PUT /runs/{id}/annotations/{kind}/{item_id}` |
 | 取材配额与训练留量统计 | `GET /runs/{id}/sampling` |
@@ -142,7 +151,9 @@ python -B workbench.py --model-path "/path/to/multilingual-e5-small" --data-dir 
 
 ## 可选模型服务
 
-在审核页选择「使用模型」，打开「设置审核与构题模型」并填写服务商提供的地址。也可以在启动时传入 `--endpoint URL --model MODEL_NAME`，通过 `--key-env YOUR_KEY_VARIABLE` 读取密钥。例如，基础地址 `https://provider.example/models/v1` 会补成 `https://provider.example/models/v1/chat/completions`。如果服务商给出了完整的 Chat Completions 路径，可以直接填入。
+标签页共享本次服务的连接。网页会在单步和连续执行的每次请求中带上连接版本，版本变更时暂停发送。确认新连接并重新载入后，需要再次点击执行。脚本可从 `GET /model-connection` 读取 `destination`、`model` 和 `version`，将该版本作为 `connection_version` 放入执行接口的 JSON 请求体。收到 `409 model_connection_changed` 时先重新核对接收方。旧客户端省略此字段时，服务按当前连接执行。
+
+在审核页选择「连接模型」（连接后显示「使用模型」），打开「设置审核与构题模型」并填写服务商提供的地址。也可以在启动时传入 `--endpoint URL --model MODEL_NAME`，通过 `--key-env YOUR_KEY_VARIABLE` 读取密钥。例如，基础地址 `https://provider.example/models/v1` 会补成 `https://provider.example/models/v1/chat/completions`。如果服务商给出了完整的 Chat Completions 路径，可以直接填入。
 
 在页面上保存远程 HTTP 地址时，需要勾选明文传输确认。通过 `PUT /api/v1/model-connection` 配置时，在该次请求中使用 JSON 布尔值 `"allow_remote_http": true`。使用 HTTPS 或本机回环地址时可省略该字段。「保存连接」只保存本次会话的设置。
 

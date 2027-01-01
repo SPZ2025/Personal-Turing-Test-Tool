@@ -115,14 +115,68 @@ class WorkbenchHTTPTests(TestCase):
 
     def test_session_model_is_explicit_and_secret_is_write_only(self):
         path='/model-connection'
-        self.assertFalse(self.api('GET',path)['configured'])
-        body={'endpoint':'http://127.0.0.1:12345/v1/chat/completions','model':'fixture','key':'test-only'}
-        self.assertEqual(self.api('PUT',path,body),{'service':'127.0.0.1','model':'fixture','configured':True})
-        self.assertNotIn('key',self.api('GET',path))
+        initial=self.api('GET',path)
+        self.assertFalse(initial['configured'])
+        body={'endpoint':'http://127.0.0.1:12345/private-deployment/v1','model':'fixture','key':'test-only'}
+        saved=self.api('PUT',path,body)
+        self.assertTrue(saved['version'])
+        self.assertNotEqual(saved['version'],initial['version'])
+        self.assertEqual(saved,{'service':'127.0.0.1','model':'fixture','configured':True,
+                                'destination':'http://127.0.0.1:12345','version':saved['version']})
+        self.assertEqual(self.api('GET',path),saved)
+        self.assertNotIn('test-only',json.dumps(saved))
+        self.assertNotIn('private-deployment',json.dumps(saved))
         self.assertTrue(self.api('GET','/health')['model_service'])
         self.check_error('PUT',path,422,'invalid_input',body={**body,'endpoint':'http://remote.invalid/v1'})
-        self.assertFalse(self.api('DELETE',path)['configured'])
+        self.assertEqual(self.api('GET',path),saved)
+        cleared=self.api('DELETE',path)
+        self.assertFalse(cleared['configured'])
+        self.assertIsNone(cleared['destination'])
+        self.assertNotEqual(cleared['version'],saved['version'])
         self.assertFalse(self.api('GET','/health')['model_service'])
+
+    def test_old_connection_cannot_claim_or_send_a_job_after_another_tab_edits_it(self):
+        path, job, _ = self.create_fiction_job()
+        execute = path + '/jobs/' + job['id'] + '/execute'
+        config = '/model-connection'
+        settings = dict(endpoint='https://provider.invalid:8080/v1', model='fixture', key='first')
+        current = self.api('PUT', config, settings)
+        with patch('review_client.complete') as complete, patch.object(self.app, 'claim') as claim:
+            for change in (dict(key='second'), dict(endpoint='https://provider.invalid:8080/other/v1'),
+                           dict(endpoint='https://provider.invalid:8081/other/v1'), dict(model='other'), {}):
+                previous = current
+                settings.update(change)
+                current = self.api('PUT', config, settings)
+                self.check_error('POST', execute, 409, 'model_connection_changed',
+                                 body={'connection_version': previous['version']})
+            self.api('DELETE', config)
+            self.check_error('POST', execute, 409, 'model_connection_changed',
+                             body={'connection_version': current['version']})
+            self.api('PUT', config, settings)
+            self.check_error('POST', execute, 409, 'model_connection_changed',
+                             body={'connection_version': current['version']})
+            self.check_error('POST', execute, 409, 'model_connection_changed', body={'connection_version': None})
+            claim.assert_not_called()
+            complete.assert_not_called()
+        self.assertEqual(self.api('GET', path + '/jobs')['items'], [job])
+
+    def test_versioned_execute_keeps_the_verified_recipient_during_a_concurrent_change(self):
+        path, job, answer = self.create_fiction_job()
+        execute = path + '/jobs/' + job['id'] + '/execute'
+        original = dict(endpoint='https://first.invalid/chat', model='first', key='key-one')
+        saved = self.api('PUT', '/model-connection', original)
+        claim = self.app.claim
+
+        def claim_and_switch(*args):
+            lease = claim(*args)
+            self.api('PUT', '/model-connection', dict(endpoint='https://second.invalid/v1', model='second'))
+            return lease
+
+        with patch.object(self.app, 'claim', side_effect=claim_and_switch), \
+                patch('review_client.complete', return_value=answer) as complete:
+            self.api('POST', execute, {'connection_version': saved['version']})
+            complete.assert_called_once_with(job['packet'], original['endpoint'], 'first', 'key-one', 120)
+        self.assertEqual(self.api('GET', '/model-connection')['model'], 'second')
 
     def test_remote_http_consent_is_explicit_and_specific_to_each_save(self):
         path = '/model-connection'
@@ -215,6 +269,37 @@ class WorkbenchHTTPTests(TestCase):
         self.check_error('POST', path + '/delivery/tasks', 409, 'tasks_not_available')
         self.check_error('POST', path + '/delivery/tasks', 422, 'invalid_input', body={'limit': 1})
 
+    def test_question_view_only_returns_masked_text_from_the_correct_pool(self):
+        with patch('workbench_service.engine.drive', side_effect=make_pool_outputs):
+            run = self.api('POST', '/runs', self.corpus_request(), status=202)
+            path = '/runs/' + run['id']
+            self.await_status(path, 'completed')
+        engine = self.app.folder(run['id']) / 'engine'
+        url = path + '/paragraph-questions'
+        self.check_error('GET', url, 404, 'questions_unavailable')
+        self.assertFalse(self.api('GET', path+'/delivery')['automatic_paragraphs'])
+        service.save(engine / 'protocol.json', {'fiction_sampling': {'version': 1}})
+        questions = engine / 'pools' / 'paragraph_questions.jsonl'
+        questions.write_bytes(b'')
+        state = self.api('GET', path+'/delivery')
+        self.assertTrue(state['automatic_paragraphs'])
+        self.assertFalse(state['has_paragraph_questions'])
+        self.assertEqual(self.api('GET', url), dict(total=0, offset=0, items=[]))
+        records = [dict(sample_id='CF1', masked_context='before [MASK] after'),
+                   dict(sample_id='CF2', masked_context='开头\n[MASK]\n结尾', text='never show me')]
+        lines = ''.join(json.dumps(row)+'\n' for row in records)
+        questions.write_text(lines, encoding='utf-8')
+        (questions.parent/'paragraphs.jsonl').write_text(lines, encoding='utf-8')
+        self.assertTrue(self.api('GET', path+'/delivery')['has_paragraph_questions'])
+        for query in ('?sample_id=CF2','?offset=1'):
+            self.assertEqual(self.api('GET', url+query),
+                             dict(total=2, offset=1, items=[{'masked_context': '开头\n[MASK]\n结尾'}]))
+        for invalid in ('?offset=-1','?offset=1&sample_id=CF1','?q=answer'):
+            self.check_error('GET', url+invalid, 422, 'invalid_input')
+        self.api('GET', url+'?sample_id=missing', status=404)
+        questions.write_text(json.dumps(dict(sample_id='CF1',masked_context='unmasked')),encoding='utf-8')
+        self.check_error('GET', url, 422, 'invalid_input')
+
     def test_project_with_no_selected_targets_delivers_the_original_remaining_text(self):
         def finish_empty(config, engine_dir, source, model):
             engine_dir.mkdir()
@@ -223,7 +308,7 @@ class WorkbenchHTTPTests(TestCase):
             for name in ('passages', 'paragraphs', 'sentences'):
                 (engine_dir / (name + '.jsonl')).write_bytes(b'')
             service.save(engine_dir / 'verification.json', {
-                'counts': dict(passages=0, paragraphs=0, sentences=0)})
+                'counts': dict(passages=0, paragraphs=0, sentences=0), 'passage_selection': {'N': 1, 'K': 0}})
             service.save(engine_dir / 'protocol.json', {'author': config['author']})
             return 'completed'
 
@@ -233,6 +318,7 @@ class WorkbenchHTTPTests(TestCase):
             self.await_status(path, 'completed')
         state = self.api('GET', path + '/delivery')
         self.assertEqual((state['stage'], state['counts']['tasks']), ('ready', 0))
+        self.assertEqual((state['boundary_candidates'],state['boundary_approved']), (1,0))
         self.assertEqual(self.api('POST', path + '/delivery/prepare'), {'ready': True})
         raw, headers = self.request('GET', '/api/v1' + path + '/delivery/download')
         self.assertEqual(headers.get_content_type(), 'application/zip')

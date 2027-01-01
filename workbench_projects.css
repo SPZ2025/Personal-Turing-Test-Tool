@@ -84,7 +84,6 @@ summary:hover,.back:hover {color:var(--brand)}
 .project-hero :is(button:enabled,.button):active {transform:translate(2px,3px);box-shadow:none}
 .project-hero :focus-visible {outline-color:#fff2a9}
 .project-hero .project-title:focus {outline:none}
-.project-state {margin: .3rem 0 1.75rem}
 .project-hero .hero-error {white-space:pre-wrap;color:#ffe8d1}
 .drawing-label {position:absolute;display:flex;align-items:center;gap:.55rem;z-index:1;left:var(--x);top:var(--y);font-size:.84rem;font-weight:650;color:var(--ink);background:#fffef4;border:2px solid var(--ink);box-shadow:3px 3px var(--ink);padding:.35rem .7rem .35rem .42rem}
 .drawing-label b {background:var(--mint);color:#0e3457;padding:.16rem .32rem;font:700 .87rem var(--mono)}
@@ -115,10 +114,9 @@ html:lang(en) .welcome-hero .project-title {font-size:clamp(2.55rem,4.3vw,4rem);
 .dimension.vertical {top:10%;bottom:10%;left:auto;right:6px;height:auto;width:7px;border-top:0;border-right:1px solid #a6d5ff61;background:repeating-linear-gradient(0deg,#a6d5ff6e 0 1px,transparent 1px 16px)}
 .spark {position:absolute;top:15%;left:9%;width:4px;height:4px;color:#fff6ac;background:currentColor;box-shadow:0 4px,0 -4px,4px 0,-4px 0,0 8px,0 -8px}
 .small-spark {left:auto;right:6%;top:39%;color:#a6f2ff;scale:.7}
-.project-hero:not(.welcome-hero) .studio-art {max-height:93%}
-.project-hero .folio-toggle {position:absolute;bottom:-.6rem;right:0;z-index:1;min-height:2.35rem;font-size:.84rem;padding:.36rem .7rem}
-.folio-sheet {display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr);width:100%;padding:1.15rem 1.32rem;margin-bottom:1.8rem;background:#fffbee;color:var(--ink);border:var(--frame);box-shadow:5px 5px #90b7ec}
-.folio-caption {font-size:.83rem;letter-spacing:.06em;color:var(--brand);font-weight:700;border-bottom:1px solid #ced6db;padding-bottom:.45rem}
+.project-excerpt:not(:empty) {margin-top:.75rem}
+.project-excerpt summary {width:fit-content;max-width:100%}
+.folio-sheet {display:grid;gap:.65rem;grid-template-columns:minmax(0,1fr);max-width:76ch;padding:1.15rem 1.32rem;background:#fffbee;color:var(--ink);border:var(--frame);box-shadow:4px 4px #90b7ec}
 .folio-quote {white-space:pre-wrap;font:1rem/1.8 var(--serif);overflow-wrap:anywhere}
 .folio-citation {overflow-wrap:anywhere;color:var(--muted);font-size:.81rem}
 .folio-read {justify-self:start;font-size:.9rem;font-weight:650}
@@ -156,18 +154,57 @@ html:lang(en) .welcome-hero .project-title {font-size:clamp(2.55rem,4.3vw,4rem);
 .shelf-tools .field {display:flex;align-items:center;gap:.75rem;flex:1 1 auto}
 .shelf-tools .field>span {flex:none;font-weight:500;color:var(--muted)}
 .shelf-tools .field>input {max-width:18rem}
+/* Keep the drawing on the welcome screen and give returning users a compact action bar. */
+.project-hero.project-banner {
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  min-height:0;gap:1.15rem 2.2rem;padding:1.65rem clamp(1.6rem,2.65vw,2.5rem);
+}
+.project-banner+.project-shelf {margin-top:1.65rem}
+[data-view=project] .project-banner {margin:.2rem 0 1.4rem}
+.project-banner .project-hero-copy {padding:0;gap:.5rem}
+.project-banner .project-title {font-size:clamp(1.48rem,2.3vw,2rem);line-height:1.25}
+.project-banner .project-meta,.project-item-title,.package-value,.package-scope {display:flex;align-items:center;flex-wrap:wrap;gap:.38rem .75rem;margin:0}
+.project-banner .project-meta,.project-banner .project-title {color:#fff}
+.project-banner .hero-meta {font-size:.87rem;line-height:1.45;color:#e7f2ff}
+.project-banner .hero-state {display:flex;align-items:center;gap:.55rem;font-weight:700;line-height:1.36;font-size:1.04rem}
+.project-banner .hero-state .pixel {width:1.62rem;height:1.62rem}
+.project-banner .hero-description {font-size:.94rem;max-width:74ch;line-height:1.6;text-wrap:pretty}
+.project-controls {max-width:24rem;min-width:0;overflow-wrap:anywhere}
+.project-controls .actions {margin:0;gap:.72rem;justify-content:flex-end}
+.project-controls .notice:not(:empty) {margin-top:.8rem}
+.project-controls .button,.project-controls button {overflow-wrap:anywhere}
+.project-mode {
+  display:inline-block;padding:.18rem .55rem;font-size:.78rem;font-weight:700;line-height:1.42;
+  color:#134682;background:#e6f0ff;border:1px solid #a6c4eb;border-radius:3px;overflow-wrap:anywhere;
+}
+.project-mode.preview {background:#d8f9f0;color:#125e53;border-color:#82cbbb}
+.project-banner .project-mode {border-color:transparent;box-shadow:2px 2px #0d3470}
 .project-list .project-link {color:var(--ink)}
 .project-entry {padding:1.08rem 1.4rem}
 .project-identity {min-width:0;gap:1.05rem}
+.project-identity>div {min-width:0}
 .project-identity .pixel {width:2.7rem;height:2.7rem}
 .project-identity small {margin-top:.24rem}
 .project-phase {font-size:.86rem;color:#274977}
 .project-open {font-weight:650;text-decoration:none}
 .project-open .pixel {width:.9rem}
 .project-link:focus-visible {outline-offset:-4px}
+.project-totals {gap:.85rem}
+.project-totals h2 {font-size:1.19rem}
+.project-totals .package-scope {font-size:.89rem;font-variant-numeric:tabular-nums}
+.project-totals .section-head>.actions {font-size:.88rem}
+.project-totals .section-head .button {min-height:2.4rem;padding:.45rem .86rem;color:#123e88;border-color:#6185c2}
 .package-item {position:relative;overflow:hidden;background:#f5f9ff;border-top:3px solid #7c92bc}
 a.package-item {border-top-color:var(--brand);background:#edf5ff}
-.package-count {color:var(--ink);font:700 1.55rem/1.3 var(--mono)}
+.package-label {font-weight:620}
+.package-label .pixel {margin-inline-start:.42rem;width:.88em;height:.88em}
+.package-count {color:var(--ink);font:700 1.76rem/1.25 var(--mono)}
+.chapter-unit {font:600 .86rem var(--sans);color:var(--muted)}
+.budget-facts {grid-template-columns:minmax(0,1fr) minmax(0,max-content);overflow-wrap:anywhere}
+.package-short {font-size:.8rem;font-weight:620;padding:.12rem .36rem;border-radius:3px;color:#754215;background:#ffeed8}
+.sampling-note,.project-method {font-size:.94rem;line-height:1.65;padding:.75rem 1rem;color:#27496d;background:#f2f7ff;border-left:3px solid #5c8ad8}
+.sampling-note {background:#fffaec;border-color:#eda04c;color:#66461f}
+.sampling-note a {display:inline-block;margin-inline-start:.48rem}
 /* Working views use a slim progress track. */
 .workflow-strip {border:1px solid #9fb9d6;border-radius:4px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;background:#fff;margin-bottom:1.6rem;box-shadow:0 3px #d5e2f2;align-items:stretch;color:var(--muted)}
 .workflow-strip li {position:relative;justify-content:center;gap:.63rem;font-size:.94rem;padding:.82rem .5rem;overflow-wrap:anywhere;min-width:0}
@@ -207,10 +244,20 @@ input[type=file]::file-selector-button {font-weight:600;border:1px solid #688bb5
 input[type=file]::file-selector-button:hover {background:#e6f1ff}
 .manuscript-input {padding:1rem 1.2rem}
 .import-preview {border-left:3px solid #4674c1}
-[data-page=new] form>section>h2 {display:flex;align-items:center;gap:.65rem}
-[data-page=new] form>section>h2::before {content:"";width:.66rem;height:.66rem;border:1px solid var(--ink);background:#86c4ff;box-shadow:2px 2px #24456b}
-[data-page=new] form>section:nth-child(2)>h2::before {background:var(--mint)}
-[data-page=new] form>section:nth-child(3)>h2::before {background:var(--orange)}
+.setup-sheet {gap:.85rem;padding:clamp(1rem,1.75vw,1.45rem)}
+.setup-sheet .project-modes {border:none;padding:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.project-modes legend {padding:0;margin:0 0 .62rem;font-size:1.12rem}
+.project-modes .choice-card {padding:.85rem 1rem}
+.project-modes .choice-card:has(input[value=pools]:checked) {color:#0c5047;border-color:#19796b;background:#eafff8;box-shadow:inset 0 0 0 1px #19796b}
+.project-modes input[value=pools]:checked {accent-color:#19796b}
+.project-modes .choice-copy {min-width:0;overflow-wrap:anywhere}
+.setup-sheet .fields {align-items:end}
+.setup-sheet .fields+.muted {font-size:.87rem;margin-top:-.26rem}
+.setup-sheet .primary {min-width:min(100%,9rem)}
+.setup-requirement {display:grid;gap:.45rem;color:#644216;background:#fff7de;border-color:#ce954e}
+.setup-requirement h2 {font-size:1.12rem}
+.setup-requirement a {font-weight:620;width:fit-content}
+.project-setup>.reader-disclosure:not([open]) {padding-block:.28rem}
 /* Keep original text on quiet, uninterrupted paper. */
 .book-icon {width:1.82rem;height:2.25rem;display:block;background:#628cea;border:2px solid #143454;border-radius:2px;box-shadow:inset 3px 0 #2a58ab,inset 0 -3px #fff6d8,2px 2px #c5d6e9;position:relative}
 .book-icon::before {content:"";position:absolute;top:26%;right:12%;width:54%;height:3px;background:#fff6cd;box-shadow:0 5px #fff6cd}
@@ -266,7 +313,14 @@ input[type=file]::file-selector-button:hover {background:#e6f1ff}
   .welcome-hero .actions {margin-top:.22rem}
   .project-folio {min-height:clamp(10rem,45vw,15rem)}
   .welcome-hero .project-folio {min-height:clamp(11rem,54vw,17rem)}
-  .project-hero .folio-toggle {bottom:-.26rem}
+  .project-hero.project-banner {grid-template-columns:minmax(0,1fr);padding:1.5rem 1.4rem}
+  .project-controls {max-width:none}
+  .project-controls .actions {justify-content:start}
+  .project-totals .package-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .project-totals .package-item:last-child:nth-child(odd) {grid-column:1/-1}
+  .project-totals .package-item {padding:.68rem .78rem}
+  .project-setup .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .project-setup .field:has(+[hidden]) {grid-column:1/-1}
   .process-heading h2 {font-size:1.12rem;gap:.52rem}
   .process-heading a {font-size:.83rem;flex:none}
   .process-heading h2::before {width:.95rem}
@@ -296,7 +350,11 @@ input[type=file]::file-selector-button:hover {background:#e6f1ff}
   .project-hero,.welcome-hero {padding:1.7rem 1.32rem 1.5rem}
   .project-hero .actions {gap:.72rem}
   .project-hero :is(button,.button) {font-size:.9rem;gap:.48rem;padding:.67rem .89rem;min-height:2.9rem}
-  .project-hero .folio-toggle {min-height:2.25rem;padding:.38rem .7rem;font-size:.8rem}
+  .project-hero.project-banner {padding:1.4rem 1.25rem}
+  .project-banner .project-title {width:100%}
+  .setup-sheet .project-modes,.project-setup .fields {grid-template-columns:minmax(0,1fr);gap:.75rem}
+  .project-modes .choice-card {gap:.66rem;padding:.7rem}
+  .setup-sheet .primary,.project-controls .actions>* {width:100%}
   .hero-description,.welcome-hero .hero-description {line-height:1.7;font-size:.94rem}
   .hero-label,.file-hint {font-size:.8rem}
   .process-map {gap:.86rem}
@@ -342,9 +400,9 @@ input[type=file]::file-selector-button:hover {background:#e6f1ff}
 }
 @media (prefers-reduced-motion:no-preference) {
   .drawing-label {animation:plot-in .18s steps(4)}
-  .project-hero:is(.processing,:has(.drawing-label:not([hidden]))) .drafting-board::after,
+  .project-hero:has(.drawing-label:not([hidden])) .drafting-board::after,
   .drafting-board:hover::after {content:"";position:absolute;inset:0 5% auto;height:2px;background:#94ffea;box-shadow:0 0 12px #6bfff1;opacity:0;animation:pass-scan 1.05s ease-in-out}
-  .project-hero.processing .drafting-board::after {animation:pass-scan 3s ease-in-out infinite}
+  .project-banner.processing .hero-state .pixel {animation:glint 2s steps(2) infinite}
   @keyframes pass-scan {0%{top:6%;opacity:0}15%,55%{opacity:.85}75%,100%{top:95%;opacity:0}}
   .navlink::after,.process-link,.process-title .pixel,.studio-art,.brand .pixel {transition:transform .18s ease-out,box-shadow .18s ease-out}
   .brand:hover .pixel {transform:translateY(-2px)}

@@ -166,6 +166,8 @@ class DeliveryTests(unittest.TestCase):
             question = json.loads(archive.read('paragraph_questions.jsonl'))
             before, after = paragraph['context'].split(paragraph['text'])
             self.assertEqual(question, dict(sample_id=paragraph['sample_id'], masked_context=before+'[MASK]'+after))
+            rows(engine/'paragraph_questions.jsonl', [question])
+            self.assertTrue(self.app.delivery(pid)['has_paragraph_questions'])
         repeated = paragraph['source_spans'][0][0] + paragraph['text'].index('。')
         rows(path, [dict(paragraph, text='。', source_spans=[[repeated, repeated+1]])])
         with self.assertRaisesRegex(ApiError, 'Cannot mask a unique paragraph'):

@@ -6,12 +6,47 @@
   const enc = encodeURIComponent;
   const drafts = new Map();
   const noteDrafts = new Map();
+  const hasEdits = draft => Boolean(draft?.fieldsChanged || draft?.answer || draft?.actor || draft?.model);
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue=true;
+  }
+  function protectEdits() {
+    if(noteDrafts.size || [...drafts.values()].some(hasEdits))window.addEventListener('beforeunload',warnBeforeLeaving);
+    else window.removeEventListener('beforeunload',warnBeforeLeaving);
+  }
+  function markSubmitted(jobPath) {
+    drafts.delete(jobPath);
+    protectEdits();
+    document.querySelector('.submit-receipt')?.remove();
+    const receipt=notice();
+    receipt.classList.add('submit-receipt');
+    document.body.append(receipt);
+    receipt.append(T('本组已提交。','Group submitted.'));
+    setTimeout(()=>receipt.remove(),6000);
+  }
+  function focusAt(element) {
+    if(!element.matches('button,input,textarea,select,a'))element.tabIndex=-1;
+    element.focus({preventScroll:true});
+    element.scrollIntoView({block:'start'});
+  }
   // Only the display preference is kept in the browser. Text and answers stay in the workspace.
   const typePreference='ptt-large-prose';
   try { workspace.classList.toggle('large-prose',localStorage.getItem(typePreference)==='yes'); } catch {}
   let current;
 
+  function localizedAttr(element, attr, zh, en) {
+    element.translations ??= {};
+    element.translations[attr] = {zh,en};
+    element.setAttribute('data-localized','');
+    element.setAttribute(attr,language.text(zh,en));
+    return element;
+  }
   function refreshLanguage() {
+    document.querySelectorAll('input[data-model-endpoint]').forEach(el=>el.dispatchEvent(new Event('languagechange')));
+    document.querySelectorAll('[data-localized]').forEach(n=>{
+      for (const [attr, labels] of Object.entries(n.translations)) n.setAttribute(attr,labels[language.code]);
+    });
     document.querySelectorAll('[data-zh][data-en]').forEach(n => {
       n.textContent = n.dataset[language.code];
     });
@@ -126,8 +161,12 @@
       ctx.focus = false;
     }
   }
+  function localizedError(zh,en) {
+    return Object.assign(Error(language.text(zh,en)),{labels:[zh,en]});
+  }
+  const errorText = error => error.labels ? T(...error.labels) : error.message;
   function report(target, error) {
-    target.replaceChildren(node('p', 'error', T('操作失败。', 'Operation failed. '), error.message));
+    target.replaceChildren(node('p', 'error', T('操作失败。', 'Operation failed. '), errorText(error)));
   }
   async function api(path, {method = 'GET', json, headers = {}, body, signal} = {}) {
     if (json !== undefined) {
@@ -141,10 +180,15 @@
       const known = {model_not_configured:['请先为工作台设置本地切分模型，再开始提取。','Set up the local extraction model before starting.'],
         no_passages:['这次提取没有入选篇幅。可以换一份已选出篇幅的记录。','No passages were selected. Choose another reviewed extraction.'],
         model_service_unconfigured:['尚未连接审核模型。可以手动审阅。','No review model is connected. You can review by hand.'],
+        model_connection_changed:['接收方配置有变。本次未发送，请先核对新连接。','Connection settings changed. Nothing was sent. Check the new connection.'],
+        model_job_failed:['模型未能完成本次处理，请核对连接和返回格式后重试。','The model could not finish this step. Check the connection and response format, then retry.'],
+        questions_unavailable:['此项目没有独立题面文件。请返回项目核对文体和版本。','No separate prompt file is available. Check the project genre and version.'],
         body_too_large:['文件超过大小限制。请将作品分为较小的文件后导入。','This file is too large. Split it into smaller files and import again.'],
         not_pending:['该项已经处理，请刷新查看最新进度。','This item has been handled. Refresh to see the latest progress.']};
-      if (known[data.error?.code]) throw Error(language.text(...known[data.error.code]));
-      throw Error(typeof detail === 'string' ? detail : language.text('请稍后重试。','Please try again.'));
+      const code=data.error?.code;
+      const error=Object.hasOwn(known,code)?localizedError(...known[code]):
+        typeof detail==='string'?Error(detail):localizedError('请稍后重试。','Please try again.');
+      throw Object.assign(error,{code});
     }
     return res.json();
   }
@@ -195,9 +239,10 @@
     const parsed = new Date(value);
     return isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
   }
-  function friendlyAuthor(value) {
-    if(value==='author_demo') return language.text('示例作者','Example author');
-    return String(value||'').replace(/^scholar[_-](\d+)$/i,(_,n)=>language.text('作者 ','Author ')+n);
+  function authorNames(value) {
+    if(value==='author_demo')return ['示例作者','Example author'];
+    const number=/^scholar[_-](\d+)$/i.exec(value)?.[1];
+    return number?['作者 '+number,'Author '+number]:[value,value];
   }
   function sourceName(ds) {
     return ds?.name?.replace(/\.(?:jsonl|ndjson|md|txt)$/i,'')||language.text('未命名作品','Untitled work');
@@ -205,13 +250,13 @@
   async function openExample(ctx,datasets) {
     const chinese=language.code==='zh', file=chinese?'studio_sample.zh.jsonl':'studio_sample.en.jsonl';
     const res=await fetch('/examples/'+file,{signal:ctx.controller.signal});
-    if(!res.ok)throw Error(language.text('示例暂时无法读取，请重试。','The sample could not be loaded. Please try again.'));
+    if(!res.ok)throw localizedError('示例暂时无法读取，请重试。','The sample could not be loaded. Please try again.');
     const bytes=await res.arrayBuffer(), hash=await crypto.subtle.digest('SHA-256',bytes);
     const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
     let ds=datasets.find(d=>d.sha256===key);
     if(!ds)ds=await api('/datasets?'+new URLSearchParams({name:chinese?'图书馆观察手记（示例）':'The reading room (sample)'}),
       {method:'POST',headers:{'Content-Type':'application/x-ndjson'},body:bytes});
-    navigate(ctx,href(['new'],{dataset:ds.id}));
+    navigate(ctx,href(['new'],{dataset:ds.id,mode:'pools'}));
   }
   const readerSteps=[
     ['导入原文','Import text'],['审核语料','Review materials'],['篇幅构题','Create tasks'],['下载成果包','Download ZIP']
@@ -220,9 +265,9 @@
   function processMap(desk) {
     const hints=[
       ['上传章节文件，或粘贴单章正文。','Upload chapters or paste a single text.'],
-      ['依次挑选篇幅、段落和句子。','Select passages, paragraphs and sentences.'],
-      ['为入选的篇幅生成写作任务。','Create a writing task for each selected passage.'],
-      ['一次获取成果与剩余语料。','Get all results and unused text in one ZIP.']
+      ['核对入选材料。小说段落免审。','Review selections. Fiction paragraphs are automatic.'],
+      ['为入选篇幅拟题，保留通过审核的题面。','Draft writing tasks and keep the approved prompts.'],
+      ['完整 ZIP 包含原文和参考答案。','The full ZIP includes source texts and answers.']
     ];
     const steps=node('ol','process-map');
     const hint=node('span','drawing-label');
@@ -248,12 +293,12 @@
       steps.append(node('li','',step));
     });
     return node('section','onboarding-path',
-      node('div','process-heading',node('h2','',T('从原文到成果包','From source to project ZIP')),
+      node('div','process-heading',node('h2','',T('正式项目的四步','Reviewed projects in four steps')),
         link(node('span','',T('使用指南','Read the guide'),pixel('arrow')),href(['guide']))),steps);
   }
   function workflowStrip(active) {
     const list=node('ol','workflow-strip');
-    list.setAttribute('aria-label',language.text('操作流程','Workflow'));
+    localizedAttr(list,'aria-label','操作流程','Workflow');
     readerSteps.forEach(([zh,en],i)=>{
       const item=node('li',i<active?'completed-step':'',node('span','step-number',i<active?'✓':String(i+1)),T(zh,en),pixel(stepArt[i]));
       if(i===active)item.setAttribute('aria-current','step');
@@ -287,14 +332,16 @@
   function guidePage(ctx) {
     const stages=[
       ['审核语料','Review materials','新建小说项目只需审核篇幅边界和句子，段落自动抽取。学术项目依次审核篇幅、段落和句子。可自行判断、调用已配置的模型或导入外部答卷。','New fiction projects review passage boundaries and sentences, with automatic paragraph sampling. Academic projects review passages, paragraphs and sentences in order. Review by hand, use a connected model or import responses.'],
-      ['为全部入选篇幅构题','Create tasks for the selected passages','回到项目总览开始构题。每个篇幅都进入构题流程，题面通过审核后保留，并记录它对应的篇幅。','Start task generation from the project overview. Each selected passage is considered for a writing task. Approved tasks are indexed to their source passages.'],
-      ['核对并下载一个 ZIP','Check the contents and download one ZIP','在项目总览核对篇幅、段落、句子、写作任务和训练留用整章的实际数量，再下载项目成果包。包中还附有扣除三类目标后的原文余段。','Check the counts for passages, paragraphs, sentences, writing tasks and untouched training chapters on the project overview, then download the project ZIP. It also includes the text left after subtracting the three target types.']
+      ['为全部入选篇幅构题','Create tasks for the selected passages','从总览开始构题。可连接模型，或点「复制本次要求与材料」，请独立审核者返回 JSON。发给模型前，先核对执行键旁的接收方。通过审核的题面会保留与原篇幅的对应关系。','Start from the project overview. Connect a model or copy the packet for an independent reviewer to return JSON. Check the recipient before running a model. Approved tasks are indexed to their passages.'],
+      ['核对并下载一个 ZIP','Check the contents and download one ZIP','在总览核对四类成果和训练留用章数，再下载成果包。完整 ZIP 含原文和答案。要请人补写小说段落，点「只看题面」再点「复制题面」，只把带 [MASK] 的正文交给写作者。','Check the four result counts and training reserve before downloading. The ZIP includes the sources and answers. For a blind paragraph test, choose Prompt only, then Copy prompt. Share just the text with [MASK].']
     ];
     const marker=i=>node('div','guide-marker',pixel(stepArt[i]),node('span','guide-number','0'+(i+1)));
     const content=stages.map(([a,b,c,d],i)=>node('article','guide-row',marker(i+1),
       node('div','',node('h2','',T(a,b)),node('p','',T(c,d)))));
     show(ctx,heading(T('使用指南','Getting started'),link(T('选择文件上传','Choose files to upload'),href(['datasets'],{method:'files'}),'button primary')),
-      node('div','guide-list',node('article','guide-row',marker(0),stack(node('h2','',T('要上传什么文件？','What should I upload?')),fileInstructions())),
+      node('div','guide-list',node('article','guide-row',marker(0),stack(node('h2','',T('要上传什么文件？','What should I upload?')),
+        node('p','',T('先试试效果，可以直接用示例做「候选预览」。想审核、构题并下载成果包，在设置页选「正式项目」。',
+          'Try Candidate preview with the sample first. Choose Reviewed project in setup when you want to review, create tasks and download a ZIP.')),fileInstructions())),
         ...content,disclosure('接口与高级工具','API and advanced tools',link(T('打开 API 调试台','Open API explorer'),'/docs'))));
     const row=workspace.querySelectorAll('.guide-row')[Number(ctx.query.get('step'))-1];
     if(row){
@@ -308,12 +355,15 @@
     return Object.values(ds.authors).reduce((sum,row)=>({chapters:sum.chapters+row.chapters,paragraphs:sum.paragraphs+row.paragraphs}),
       {chapters:0,paragraphs:0});
   }
-  function authorLine(ds) {return Object.keys(ds.authors).map(friendlyAuthor).join(' / ');}
+  function authorLines(ds) {
+    const names=Object.keys(ds.authors).map(authorNames);
+    return [0,1].map(i=>names.map(row=>row[i]).join(' / '));
+  }
   async function sourceLibrary(ctx) {
     const [datasets,runs]=await Promise.all([get(ctx,'/datasets'),get(ctx,'/runs')]);
     const works=datasets.items, query=ctx.query.get('q')||'';
     const lower=query.trim().toLocaleLowerCase();
-    const matches=works.filter(w=>(sourceName(w)+' '+authorLine(w)).toLocaleLowerCase().includes(lower));
+    const matches=works.filter(w=>[sourceName(w),...authorLines(w)].join(' ').toLocaleLowerCase().includes(lower));
     const selected=matches.find(w=>w.id===ctx.query.get('work'))||matches[0];
     const dest=(q,work)=>href(['library'],{...(q?{q}:{}),...(work?{work}:{})});
     const search=input('search','q');search.value=query;
@@ -337,7 +387,7 @@
     list.append(node('div','collection-head',node('span','',T('作品与作者','Work and author')),node('span','',T('章节','Chapters'))));
     function bookSpine(){const icon=node('span','book-icon');icon.setAttribute('aria-hidden','true');return icon;}
     for(const w of matches){
-      const row=link(node('div','collection-cells',bookSpine(),node('div','row-copy',node('strong','',sourceName(w)),node('small','',authorLine(w))),
+      const row=link(node('div','collection-cells',bookSpine(),node('div','row-copy',node('strong','',sourceName(w)),node('small','',T(...authorLines(w)))),
         node('span','count-cell',String(datasetCounts(w).chapters))),dest(query,w.id),'collection-item');
       if(w.id===selected?.id)row.setAttribute('aria-current','true');
       list.append(row);
@@ -346,14 +396,14 @@
     if(selected){
       const counts=datasetCounts(selected);
       const projects=runs.items.filter(r=>r.config.kind==='corpus'&&r.config.dataset_id===selected.id);
-      const cover=node('div','library-cover',node('h2','cover-label',sourceName(selected)),node('p','cover-author',authorLine(selected)));
+      const cover=node('div','library-cover',node('h2','cover-label',sourceName(selected)),node('p','cover-author',T(...authorLines(selected))));
       details.append(cover,node('div','library-summary',String(counts.chapters),' ',T('章','chapters'),' · ',String(counts.paragraphs),' ',T('个自然段','paragraphs')),
         actions(link(T('用这份原文创建项目','Create project from this source'),href(['new'],{dataset:selected.id}),'button primary'),
           link(T('浏览章节','Read chapters'),href(['library',selected.id]),'button')));
       if(projects.length){
         details.append(node('h3','section-title',T('使用这份原文的项目','Projects using this source')));
         for(const r of projects){
-          details.append(link(node('div','related-row',node('strong','',friendlyAuthor(r.config.author)),node('small','',date(r.created_at)),
+          details.append(link(node('div','related-row',node('strong','',T(...authorNames(r.config.author))),node('small','',date(r.created_at)),
             r.config.mode==='pools'?T('候选预览','Preview'):null),homeRun(r.id),'related-link'));
         }
       }
@@ -405,20 +455,21 @@
     return {control,label};
   }
   function formFailure(zh,en) {
-    return Error(language.text(zh,en));
+    return localizedError(zh,en);
   }
   function importProblem(error, chapters) {
     const msg = error.message;
     const n = Number(/Line (\d+)/i.exec(msg)?.[1] || 0);
     const chapter = chapters.find(row=>row.importLine===n) || chapters[n-1];
-    const label = chapter?.unit_title || (n ? language.text('第 '+n+' 行','Line '+n) : '');
-    if (msg.includes('no body text')) return formFailure(label+'：章内只有标题，请添加正文。',label+': The chapter has headings but no body. Add some text.');
-    if (msg.includes('Duplicate unit_id')) return formFailure(label+'：章节编号重复，请检查章节文件。',label+': Two chapters have the same identifier. Check the file.');
-    if (msg.includes('Inconsistent document metadata')) return formFailure(label+'：同一作品编号的作者或书名不一致。',label+': Chapters from the same work must use the same author and title.');
+    const label = chapter?.unit_title || (n ? '第 '+n+' 行' : '');
+    const englishLabel = chapter?.unit_title || (n ? 'Line '+n : '');
+    if (msg.includes('no body text')) return formFailure(label+'：章内只有标题，请添加正文。',englishLabel+': The chapter has headings but no body. Add some text.');
+    if (msg.includes('Duplicate unit_id')) return formFailure(label+'：章节编号重复，请检查章节文件。',englishLabel+': Two chapters have the same identifier. Check the file.');
+    if (msg.includes('Inconsistent document metadata')) return formFailure(label+'：同一作品编号的作者或书名不一致。',englishLabel+': Chapters from the same work must use the same author and title.');
     if (msg.includes('HTTP 413')) return formFailure('文件超出大小限制，请分成较小的作品后再导入。','The upload is too large. Split it into smaller works and try again.');
     if (/HTTP 422|Expected a named|Invalid dataset name/.test(msg)) return formFailure(
       (label ? label+'：' : '')+'请检查原文和章节信息。使用章节数据文件时，每行都要包含完整的章节记录。',
-      (label ? label+': ' : '')+'Check the chapter text and metadata. Each line of a chapter data file needs a complete record.');
+      (label ? englishLabel+': ' : '')+'Check the chapter text and metadata. Each line of a chapter data file needs a complete record.');
     return error;
   }
 
@@ -540,7 +591,7 @@
       } catch (error) {
         if (ticket !== selection || ctx.controller.signal.aborted) return;
         readError = error;
-        preview.replaceChildren(node('p','error',error.message));
+        preview.replaceChildren(node('p','error',errorText(error)));
       }
     }
     function changedFiles(index=0) {
@@ -637,43 +688,32 @@
     return title;
   }
 
-  function sourceFolio(ctx, project) {
+  function studioDrawing() {
     const art=node('img','studio-art');
     art.src='/pixel-studio.png';art.alt='';art.width=1536;art.height=1024;
     const drawing=node('div','drafting-board',node('i','crosshair'),node('i','crosshair'),
       node('i','crosshair'),node('i','crosshair'),node('i','dimension'),node('i','dimension vertical'),
       node('i','spark'),node('i','spark small-spark'),art);
     drawing.setAttribute('aria-hidden','true');
-    const figure=node('div','project-folio',drawing);
-    if(!project)return figure;
+    return node('div','project-folio',drawing);
+  }
+  function sourceFolio(ctx,project) {
+    const figure=node('div','project-excerpt');
     const cfg=project.config;
-    // The cover is optional: render the work and its actions without waiting for the first chapter.
+    // The excerpt is optional. Keep the dashboard usable while it loads.
     const query=new URLSearchParams({author:cfg.author});
     get(ctx,'/datasets/'+enc(cfg.dataset_id)+'/excerpt?'+query).then(excerpt=>{
       if(ctx!==current || !excerpt.excerpt || excerpt.scholar_id!==cfg.author)return;
       const citation=[excerpt.document_title,excerpt.unit_title].filter(Boolean).join(' · ');
       const source=node('div','folio-citation',citation);
       source.title=citation;
-      const sheet=node('div','folio-sheet',node('div','folio-caption',T('原章摘录','From the manuscript')),
-        node('blockquote','folio-quote',excerpt.excerpt),source);
+      const sheet=node('div','folio-sheet',node('blockquote','folio-quote',excerpt.excerpt),source);
       if(Number.isInteger(excerpt.unit_offset)&&excerpt.unit_offset>=0){
         const read=link(T('阅读此章','Read chapter'),href(['library',cfg.dataset_id],{offset:excerpt.unit_offset,project:project.id}),'folio-read');
         sheet.append(read);
       }
-      const toggle=button(T('查看原章摘录','Show excerpt'));
-      toggle.className='folio-toggle';
-      sheet.id='source-excerpt';
-      toggle.setAttribute('aria-controls',sheet.id);
-      const setOpen=open=>{
-        sheet.hidden=!open;
-        drawing.hidden=open;
-        toggle.setAttribute('aria-expanded',String(open));
-        toggle.replaceChildren(pixel(open?'close':'guide'),open?T('收起摘录','Hide excerpt'):T('查看原章摘录','Show excerpt'));
-      };
-      toggle.onclick=()=>setOpen(sheet.hidden);
-      setOpen(false);
-      figure.append(toggle,sheet);
-    }).catch(()=>{/* The illustration also works without an excerpt. */});
+      figure.append(disclosure('查看原章摘录','Show excerpt',sheet));
+    }).catch(()=>{/* The library link is still available. */});
     return figure;
   }
 
@@ -683,6 +723,25 @@
     if(['failed','interrupted'].includes(active)||delivery?.stage==='unavailable')return 1;
     if(['running','queued'].includes(active))return 2;
     return project.config.mode==='pools'?4:3;
+  }
+
+  function projectMode(config) {
+    const preview=config.mode==='pools';
+    return node('span',preview?'project-mode preview':'project-mode',
+      preview?T('候选预览','Candidate preview'):T('正式项目','Reviewed project'));
+  }
+  function projectBanner(run,name,action,next,overview) {
+    const cfg=run.config;
+    const heading=projectTitle(name,overview?'h1':'h2');
+    const meta=node('div','project-meta',heading,projectMode(cfg),
+      node('span','hero-meta',T(...authorNames(cfg.author)),' · ',term(cfg.genre)));
+    const info=node('div','project-hero-copy',meta,
+      node(overview?'h2':'p','hero-state',pixel(action.icon),action.title),
+      overview?node('div','hero-description',action.copy):null);
+    const banner=node('section','project-hero project-banner',info,
+      node('div','project-controls',next,action.feedback));
+    if(['running','queued'].includes(action.active.status))banner.classList.add('processing');
+    return banner;
   }
 
   async function projectsPage(ctx) {
@@ -698,13 +757,13 @@
       sample.prepend(pixel('play'));
       activate(ctx,sample,feedback,()=>openExample(ctx,datasets.items));
       (hasText?fromLibrary:importAction).classList.add('primary');
-      const how=hasText?T('选一份已导入的原文和一位作者，创建取材项目。','Choose an imported work and an author to start your project.'):
-        T('从学术著作或小说中提取篇幅、段落和句子。\n为入选篇幅生成写作任务，连同剩余语料一起打包。','Extract passages, paragraphs and sentences from academic works or fiction. Create writing tasks and download everything, including unused text, in one ZIP.');
+      const how=hasText?T('从文库里选一份原文，先看候选，或创建正式项目。','Pick a work from your library to preview candidates or start a reviewed project.'):
+        T('从学术著作或小说中提取篇幅、段落和句子。\n先用示例看看候选。正式项目还可以构题和打包。','Extract passages, paragraphs and sentences from academic works or fiction. Preview a sample or start a reviewed project to create tasks and download the ZIP.');
       const intro=node('div','project-hero-copy',node('p','hero-label',T('语料工作台','Corpus studio')),
         projectTitle(hasText?T('从已有原文开始','Start with your library'):T('把原文变成实验语料','Build a corpus from your text'),'h1'),
         node('p','hero-description',how),actions(hasText?fromLibrary:importAction,hasText?importAction:null,sample),
         !hasText?node('p','file-hint',T('每章一个 TXT 或 Markdown 文件，也可导入章节 JSONL。','One TXT or Markdown file per chapter, or one chapter-based JSONL file.')):null,feedback);
-      const desk=sourceFolio(ctx);
+      const desk=studioDrawing();
       show(ctx,node('section','project-hero welcome-hero',intro,desk),processMap(desk));
       return;
     }
@@ -714,7 +773,8 @@
     form.onsubmit=e=>{e.preventDefault();navigate(ctx,href(['projects'],search.value.trim()?{q:search.value.trim()}:{}));};
     if(filter)form.append(link(T('清除筛选','Clear filter'),href(['projects'])));
     const sources=new Map(datasets.items.map(d=>[d.id,d]));
-    const matches=projects.filter(r=>(sourceName(sources.get(r.config.dataset_id))+' '+r.config.author).toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
+    const matches=projects.filter(r=>[sourceName(sources.get(r.config.dataset_id)),r.config.author,...authorNames(r.config.author)]
+      .join(' ').toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
     const pageSize=12, rawPage=Number(ctx.query.get('page')||1);
     const page=Math.min(Math.max(1,Number.isSafeInteger(rawPage)?rawPage:1),Math.max(1,Math.ceil(matches.length/pageSize)));
     const visible=matches.slice((page-1)*pageSize,page*pageSize);
@@ -726,14 +786,19 @@
       const cfg=run.config,delivery=deliveries[index];
       const title=sourceName(sources.get(cfg.dataset_id));
       let state=status(run.status);
-      if(cfg.mode==='pools'&&run.status==='completed')state=deliveryLabel('preview');
-      else if(delivery)state=delivery.stage==='tasks'&&delivery.task_status!=='completed'
-        ?status(delivery.task_status):deliveryLabel(delivery.stage);
       const phase=delivery?.stage;
+      if(phase==='tasks'&&delivery.task_status!=='completed'){
+        state=status(delivery.task_status);
+        if(delivery.task_status==='waiting_review')state.replaceChildren(T('等待构题答卷','Awaiting task response'));
+      }else if(delivery){
+        state=status(phase==='ready'?'completed':phase==='tasks_needed'?'waiting_review':'interrupted');
+        state.replaceChildren(deliveryLabel(phase));
+      }
       const art=phase==='ready'?'parcel':phase==='tasks'||phase==='tasks_needed'?'pencil':
-        run.status==='waiting_review'?'inspect':'import';
+        cfg.mode==='pools'||run.status==='waiting_review'?'inspect':'import';
       list.append(link(node('article','project-entry',node('div','project-identity',pixel(art),
-        node('div','',node('strong','',title),node('small','',friendlyAuthor(cfg.author),' · ',date(run.created_at)))),
+        node('div','',node('div','project-item-title',node('strong','',title),projectMode(cfg)),
+          node('small','',T(...authorNames(cfg.author)),' · ',term(cfg.genre),' · ',date(run.created_at)))),
         node('span','project-phase',state),node('span','project-open',T('打开项目','Open project'),pixel('arrow'))),homeRun(run.id),'project-link'));
     }
     if(!matches.length)list.append(node('p','muted',T('没有匹配的项目。','No projects match this search.')));
@@ -770,11 +835,7 @@
       const label=delivery.stage==='ready'?T('核对成果包','Check project ZIP'):T('查看项目进度','View project progress');
       next=actions(link(label,homeRun(run.id),'button primary'));
     }
-    const copy=node('div','project-hero-copy',node('p','hero-label',T('继续项目','Continue a project')),
-      projectTitle(sourceName(sources.get(cfg.dataset_id)),'h2'),
-      node('p','hero-meta',friendlyAuthor(cfg.author),' · ',term(cfg.genre)),node('p','hero-state',action.title),
-      next,action.feedback);
-    show(ctx,pageHeading,node('section','project-hero',copy,sourceFolio(ctx,run)),
+    show(ctx,pageHeading,projectBanner(run,sourceName(sources.get(cfg.dataset_id)),action,next,false),
       node('section','project-shelf',node('div','shelf-tools',node('h2','',T('全部项目','All projects'),
         node('span','count-label',String(projects.length))),form),list,pager));
     watchProject(ctx,action.active,action.feedback,()=>!search.value&&document.activeElement!==search);
@@ -814,67 +875,87 @@
     const ds = select('dataset_id',datasets.map(d=>option(d.id,sourceName(d))));
     if (datasets.some(d=>d.id===ctx.query.get('dataset'))) ds.value=ctx.query.get('dataset');
     const author = select('author',[]);
-    const sourceInfo = node('p','muted');
-    function selected() { return datasets.find(d=>d.id===ds.value); }
-    function describe() {
-      const a = selected().authors[author.value];
-      sourceInfo.replaceChildren(T('此次提取将使用该作者的 '+a.chapters+' 章原文，共 '+a.paragraphs+' 个自然段。',
-        'Using '+a.chapters+' source chapter'+(a.chapters===1?'':'s')+' and '+a.paragraphs+' paragraph'+(a.paragraphs===1?'':'s')+' by this author.'));
-    }
-    function listAuthors(preferred) {
-      author.replaceChildren(...Object.keys(selected().authors).map(a=>option(a,friendlyAuthor(a))));
-      if (typeof preferred==='string' && Object.hasOwn(selected().authors,preferred)) author.value=preferred;
-      describe();
-    }
-    listAuthors(ctx.query.get('author')); ds.onchange=()=>listAuthors(); author.onchange = describe;
     const genre = select('genre',[option('academic','学术与论述','Academic and argumentative'),option('fiction','小说与叙事','Fiction and narrative')]);
     if (ctx.query.get('genre')==='fiction') genre.value='fiction';
-    const preview = input('checkbox','preview');
-    preview.checked=ctx.query.get('mode')==='pools';
     const requestedLanguage=ctx.query.get('prompt_language');
     const prompt = promptSelect(['en','zh'].includes(requestedLanguage)?requestedLanguage:language.code);
-    const options = node('details','',node('summary','',T('调整筛选选项','Selection options')),
-      node('div','fields',field(T('审核语言','Review language'),prompt)));
-    const fictionInfo = node('p','',T(
-      '每个输入单元应是一篇短篇小说或一章。审核篇幅边界后，系统从剩余原文切出约 800 个 E5 tokens 的片段，随机抽取 100–200 tokens 的完整自然段，前后各留至少 100 tokens。段落免审，下一步审核句子。',
-      'Use one short story or chapter per input unit. Once you review the passage boundaries, the workbench divides the remaining text into excerpts of about 800 E5 tokens. It randomly selects complete paragraphs of 100–200 tokens with at least 100 tokens on each side. You skip paragraph review and review sentences next.'));
-    const reviewInfo = node('p','muted',health.model_service ?
-      T('进入审核阶段后，可在审阅页使用已连接的模型。','When a review is ready, you can use the connected model in the review workspace.') :
-      T('进入审核阶段后需要提交审核意见，流程才会继续。','Once a review is ready, it needs a decision before extraction can continue.'));
-    const feedback = notice();
-    const submit = button(T('创建项目','Create project'),true,'submit');
+    const reviewLanguage=field(T('审核语言','Review language'),prompt);
+    const preview=choiceCard('mode','pools',T('候选预览','Candidate preview'),
+      T('直接看篇幅、段落和句子，三类可取自同一章。无需审核，不生成成果包。',
+        'Browse passages, paragraphs and sentences, even from the same chapter. No reviews or project ZIP.'));
+    const reviewed=choiceCard('mode','reviewed',T('正式项目','Reviewed project'),
+      T('依次取材，避免重复使用原文。审核和构题完成后，下载完整成果包。',
+        'Select material in stages without reusing targets. Review selections and create tasks for a full project ZIP.'));
+    const modes=node('fieldset','choice-set project-modes',node('legend','',T('项目模式','Project mode')),preview.label,reviewed.label);
+    const sourceInfo=node('p','muted');
+    const method=node('p','project-method');
+    method.setAttribute('aria-live','polite');
+    const feedback=notice();
+    const submit=button('',true,'submit');
+    function describe() {
+      const a=datasets.find(d=>d.id===ds.value).authors[author.value];
+      sourceInfo.replaceChildren(T('共 '+a.chapters+' 章，'+a.paragraphs+' 个自然段。',
+        a.chapters+' chapter'+(a.chapters===1?'':'s')+' · '+a.paragraphs+' paragraph'+(a.paragraphs===1?'':'s')));
+      if(!preview.control.checked&&a.chapters===1)sourceInfo.append(T(' 仅有一章，取材后没有整章可留作训练。',
+        ' · Using the only chapter leaves none in reserve for training.'));
+    }
+    function listAuthors(preferred) {
+      const authors=datasets.find(d=>d.id===ds.value).authors;
+      author.replaceChildren(...Object.keys(authors).map(a=>option(a,...authorNames(a))));
+      if (typeof preferred==='string' && Object.hasOwn(authors,preferred)) author.value=preferred;
+      describe();
+    }
     function updateMode() {
-      options.hidden = reviewInfo.hidden = preview.checked;
-      fictionInfo.hidden = preview.checked || genre.value!=='fiction';
-      prompt.disabled = preview.checked;
-      submit.replaceChildren(preview.checked?T('生成预览','Generate preview'):T('创建项目','Create project'));
+      const quick=preview.control.checked;
+      reviewLanguage.hidden=prompt.disabled=quick;
+      const fiction=genre.value==='fiction';
+      if(quick){
+        method.replaceChildren(T('预览只需本地切分模型。候选数量可能与正式项目不同。',
+          'Only the local text segmentation model is needed. Reviewed counts may differ.'));
+      }else{
+        method.replaceChildren(fiction
+          ?T('审核整章或短篇的边界，再审核句子。段落从剩余正文自动抽取，免审核。若取材的章节都入选为篇幅，段落和句子都会是 0。',
+            'Review whole chapters or stories, then sentences. Paragraphs are drawn automatically from the remaining text. If every sampled chapter becomes a passage, no paragraphs or sentences remain.')
+          :T('依次审核篇幅、段落和句子。审核语言决定提示词的语言，切换界面语言不会改变这项设置。',
+            'Review passages, paragraphs and sentences in order. Review language controls prompts independently of the interface language.'));
+      }
+      submit.replaceChildren(quick?T('生成预览','Generate preview'):T('创建项目','Create project'));
+      describe();
     }
     function configure() {
       if (!health.model_ready) throw formFailure('本机还未准备好切分模型。','The local text segmentation model is not ready.');
-      return {kind:'corpus',dataset_id:ds.value,author:author.value,genre:genre.value,mode:preview.checked?'pools':'reviewed',
+      return {kind:'corpus',dataset_id:ds.value,author:author.value,genre:genre.value,mode:preview.control.checked?'pools':'reviewed',
         prompt_language:prompt.value};
     }
-    preview.onchange=genre.onchange=updateMode;
+    (ctx.query.get('mode')==='pools'?preview:reviewed).control.checked=true;
+    listAuthors(ctx.query.get('author'));
+    ds.onchange=()=>listAuthors(); author.onchange=describe;
+    modes.onchange=genre.onchange=updateMode;
     updateMode();
-    const requirement = health.model_ready ? null : panel(node('h2','',T('启动时选一下切分模型','Choose the extraction model at startup')),
-      node('p','',T('作品已经保存在文库。用项目内的 multilingual-e5-small 模型文件夹重新启动工作台，然后从文库打开这部作品继续提取。','Your work is saved in the library. Restart the workbench with your multilingual-e5-small folder, then open this work in the library to continue.')),
-      node('p','muted',T('Windows 启动器会提示选择模型文件夹。终端启动时使用 --model-path 指定目录。首次下载模型的命令在安装说明里。','The Windows launcher can prompt for the model folder. From a terminal, pass the directory with --model-path. The installation guide includes the first-time download command.')),
-      link(T('打开安装说明','Open installation guide'),'https://github.com/SPZ2025/Personal-Turing-Test-Tool#快速开始','setup-guide'));
-    if (requirement) {
-      const guide=requirement.querySelector('a');
+    let requirement;
+    if(!health.model_ready) {
+      const guide=link(T('打开安装说明','Open installation guide'),'','setup-guide');
+      localizedAttr(guide,'href','https://github.com/SPZ2025/Personal-Turing-Test-Tool#快速开始',
+        'https://github.com/SPZ2025/Personal-Turing-Test-Tool/blob/main/README.en.md#quick-start');
       guide.target='_blank';guide.rel='noopener noreferrer';
-      guide.href=language.code==='en'?'https://github.com/SPZ2025/Personal-Turing-Test-Tool/blob/main/README.en.md#quick-start':guide.href;
+      requirement=node('section','panel setup-requirement',
+        node('h2','',T('请先加载本地切分模型','Load the local text segmentation model first')),
+        node('p','',T('原文已保存在文库。预览和正式项目都需要 multilingual-e5-small。请用 Windows 启动器选择模型文件夹，或在终端用 --model-path 指定目录，重启工作台后从文库继续。',
+          'Your work is saved in the library. Both modes need multilingual-e5-small. Restart with its folder selected in the Windows launcher or with --model-path in a terminal, then reopen the work from the library.')),guide);
+      submit.disabled=true;
     }
-    submit.disabled = !health.model_ready;
-    const form = node('form','stack',
-      panel(node('h2','',T('选择原文','Choose the source')),
-        node('div','fields',field(T('作品','Work'),ds),field(T('作者','Author'),author),field(T('文体','Text type'),genre)),sourceInfo),
-      panel(node('h2','',T('语料审核','Material review')),fictionInfo,reviewInfo,options),
-      panel(node('h2','',T('提取规模与训练留量','Sampling and training reserve')),
-        node('p','',T('按所选作者的原文 token 数等比例计算目标，集中取样，留用整章随成果包交付。','Targets scale with the selected author’s source tokens. Untouched training chapters are included in the project ZIP.')),
-        node('p','',T('25 万 tokens 对应 20 篇幅、30 段落、40 句子；50 万对应 40、60、80。','250,000 tokens target 20 passages, 30 paragraphs and 40 sentences. At 500,000 tokens the targets are 40, 60 and 80.')),
-        node('small','muted',T('质量不足时记录缺口。单章作品参与提取后，无法同时预留完整章。','Shortfalls are reported when too few items qualify. Extracting from a sole chapter leaves no whole chapter in reserve.'))),
-      disclosure('高级选项','Advanced options',node('label','check',preview,T('仅预览候选','Preview candidates only')),node('p','muted',T('预览产生三个未审核的候选池。需要写作任务和最终 ZIP 时，请创建正式项目。','Preview produces three unreviewed candidate pools. Create a reviewed project for writing tasks and a final ZIP.'))),requirement,actions(submit),feedback);
+    const scale=disclosure('取样规模与训练留量','Sampling targets and training reserve',
+      node('div','stack small',
+        node('p','',T('工作台按这位作者的原文总量估算目标。每 25 万 tokens 对应 20 个篇幅、30 个段落和 40 个句子。符合条件的材料不够时，总览会显示缺口。',
+          'Targets scale with the author’s source text. Every 250,000 tokens correspond to 20 passages, 30 paragraphs and 40 sentences. The overview reports any shortfalls.')),
+        node('p','',T('正式项目集中在部分章节取材。符合条件的未用整章可留作训练，随成果包下载。',
+          'Reviewed projects sample a subset of chapters. Eligible untouched chapters are reserved for training and included in the ZIP.')),
+        node('p','',T('小说按一篇短篇或一章一个文件导入。段落题从约 800 个 E5 tokens 的片段中随机抽取 100–200 tokens 的完整自然段，前后各留至少 100 tokens。',
+          'For fiction, import one short story or chapter per file. A paragraph task masks a randomly chosen complete paragraph of 100–200 E5 tokens in an excerpt of about 800, leaving at least 100 tokens on each side.'))));
+    const form=node('form','stack project-setup',requirement,
+      node('section','panel stack setup-sheet',modes,
+        node('div','fields',field(T('作品','Work'),ds),field(T('作者','Author'),author),field(T('文体','Text type'),genre),reviewLanguage),
+        sourceInfo,method,actions(submit),feedback),scale);
     createOnSubmit(ctx,form,submit,feedback,configure);
     show(ctx,title,form);
   }
@@ -893,7 +974,11 @@
     if(fiction&&write)rows.push(['盲写正文','Blind draft','独立写作者只看已批准的题面，生成可与原作对照的正文。','A fresh writer sees only the approved task and produces a draft you can compare with the original.']);
     return node('ol','method-steps',...rows.map(([a,b,c,d])=>node('li','',node('strong','',T(a,b)),node('p','muted',T(c,d)))));
   }
-  function connectionPanel(ctx,conn) {
+  function modelRecipient(conn) {
+    if(!conn.configured)return T('已断开','Disconnected');
+    return node('strong','model-recipient',node('bdi','',conn.destination),' · ',node('bdi','',conn.model));
+  }
+  function connectionPanel(ctx,conn,buttons) {
     const url=input('url','endpoint'), model=input('text','model'), key=input('password','key');
     url.required=model.required=true;key.autocomplete='off';
     const save=button(T('保存连接','Save connection'),false,'submit'), info=notice();
@@ -921,26 +1006,54 @@
       url.setCustomValidity(raw && !valid ? language.text('请填写 http:// 或 https:// 服务地址，并移除地址中的凭据、查询参数或片段。',
         'Enter an http:// or https:// address without embedded credentials, a query string or a fragment.') : '');
     }
+    url.setAttribute('data-model-endpoint','');
     url.addEventListener('input',refreshEndpoint);url.addEventListener('change',refreshEndpoint);
+    url.addEventListener('languagechange',refreshEndpoint);
     refreshEndpoint();
     const form=node('form','stack',field(T('模型服务地址','Model API address'),url),help,target,consent,
       field(T('模型名','Model name'),model),field(T('访问密钥（如服务需要）','Access key (if required)'),key),
-      node('small','muted',T('设置仅保存在本次工作台服务的内存中。点击执行时才会请求模型。','Settings stay in memory for this workbench session. A request is sent when you run a model step.')),actions(save),info);
+      node('small','muted',T('本次工作台的所有标签页共用此连接。设置仅保存在内存中，保存时不会发送材料。','All tabs of this workbench share the connection. Settings stay in memory. Saving sends no material.')),actions(save),info);
+    buttons.push(save);
     activate(ctx,save,info,async()=>{
       refreshEndpoint();
       if(!form.reportValidity()){info.replaceChildren();return;}
       await api('/model-connection',{method:'PUT',json:{endpoint:url.value.trim(),model:model.value.trim(),key:key.value,allow_remote_http:!allowHttp.disabled && allowHttp.checked}});
       key.value='';if(ctx===current)route();
     },form);
-    const state=conn.configured?node('p','',T('本次会话已保存的配置','Settings saved for this session'),' · ',conn.model,' · ',conn.service):
+    const state=conn.configured?node('p','',T('已保存的连接','Saved connection'),' · ',modelRecipient(conn)):
       node('p','',T('尚未配置模型。你可以在这里填写服务信息，也可以由独立审核者回传答卷。','No model is configured. Enter a service here or import responses from an independent reviewer.'));
     const box=node('details','reader-disclosure',node('summary','',T('设置审核与构题模型','Review and writing model settings'),
       conn.configured?T('（已保存）',' (saved)'):null),state,form);
     if(conn.configured){
       const clear=button(T('断开连接','Disconnect')),msg=notice();box.append(actions(clear),msg);
+      buttons.push(clear);
       activate(ctx,clear,msg,async()=>{await api('/model-connection',{method:'DELETE'});if(ctx===current)route();});
+    } else {
+      const refresh=button(T('重新检查连接','Check connection again'));
+      refresh.onclick=()=>{if(current===ctx)route();};
+      box.append(actions(refresh));
     }
     return box;
+  }
+  async function showChangedConnection(ctx,container,previous,completed) {
+    const latest=await get(ctx,'/model-connection').catch(()=>null);
+    if(current!==ctx)return;
+    const reload=button(latest?.configured?T('确认新连接并重新载入','Confirm connection and reload'):
+      T('重新载入模型设置','Reload model settings'),true);
+    reload.onclick=()=>{if(current===ctx)route();};
+    const sameLabel=latest?.destination===previous.destination && latest?.model===previous.model;
+    const alert=node('div','model-change stack small',
+      node('strong','',T('模型连接已更改，本环节的材料没有发出。','The connection changed. Nothing was sent for this step.')),
+      completed?node('p','',T('此前已提交的环节数','Steps already submitted'),' · ',String(completed)):null,
+      node('p','',T('原接收方','Previous recipient'),' · ',modelRecipient(previous)),
+      node('p','',T('当前接收方','Current recipient'),' · ',latest?modelRecipient(latest):T('暂时无法读取','Unavailable')),
+      sameLabel?node('p','',T('显示的地址和模型名相同，但服务路径或密钥可能有变化。','The address and model look the same, but the service path or key may have changed.')):null,
+      node('p','',T('重新载入后，请核对接收方，再点执行。','After reloading, check the recipient before running the step again.')),
+      actions(reload));
+    alert.setAttribute('role','alert');
+    alert.tabIndex=-1;
+    container.replaceChildren(alert);
+    alert.focus();
   }
   function deliveryLabel(stage) {
     return term(stage,{
@@ -960,15 +1073,54 @@
     const counts=node('dl','budget-facts');
     function fact(zh,en,n){counts.append(node('dt','',T(zh,en)),node('dd','',fmt(n)));}
     fact('有效原文 tokens','Source tokens',r.total_tokens);
+    if(Number.isInteger(r.extraction_chapters))fact('本次取材章节','Sampled chapters',r.extraction_chapters);
     fact('进入提取的 tokens','Extraction tokens',r.extraction_tokens);
     if(finished){
       fact('训练留用 tokens','Training reserve tokens',r.reserve_tokens);
       fact('训练留用整章','Reserved chapters',r.reserve_chapters);
       if(r.excluded_duplicate_tokens)fact('因重复未进留用集的 tokens','Tokens excluded from reserve for duplication',r.excluded_duplicate_tokens);
     }
-    const content=[node('h2','',T('取样与训练留量','Sampling and training reserve')),counts,table];
+    const content=[counts,table];
     if(r.mode==='pools')content.push(node('small','muted',T('实际数量为三类独立候选池的条数。','Counts refer to the three independent candidate pools.')));
+    else content.push(node('p','muted',T('训练留用整章经过隔离和去重。成果包里的「剩余原文」只扣除了入选篇幅、段落和句子，可能含有题目上下文或训练留用章。',
+      'Reserved chapters are isolated and deduplicated. The separate remaining text file only removes selected passages, paragraphs and sentences. It may include prompt context or reserved chapters.')));
     return panel(...content);
+  }
+
+  function samplingNote(parent,delivery,report) {
+    const complete=report?.phase==='complete';
+    const short=complete&&Object.values(report.shortfall||{}).some(n=>n>0);
+    const {extraction_chapters:used,reserve_chapters:saved}=report||{};
+    const cfg=parent.config,counts=delivery.counts;
+    const noPassages=delivery.stage==='ready'&&counts.passages===0;
+    if(!short&&!noPassages)return null;
+    const detail=node('p','sampling-note');
+    const whole=cfg.mode==='reviewed'&&cfg.genre==='fiction'&&delivery.automatic_paragraphs===true
+      &&used>0&&counts.passages===used&&counts.paragraphs===0&&counts.sentences===0;
+    if(whole){
+      detail.append(T('本次取材的 '+used+' 章已全部入选为篇幅，没有剩余正文可再抽取段落和句子。',
+        (used===1?'The only sampled chapter became a passage.':'All '+used+' sampled chapters became passages.')+
+        ' No text remained for paragraphs or sentences.'));
+      if(saved>0)detail.append(T('另有 '+saved+' 章留作训练。',' Another '+saved+' chapter'+(saved===1?' is':'s are')+' reserved for training.'));
+      detail.append(link(T('用候选预览比较同一章的三类材料','Compare all three types in candidate preview'),
+        href(['new'],{dataset:cfg.dataset_id,author:cfg.author,genre:cfg.genre,prompt_language:cfg.prompt_language,mode:'pools'})));
+    }else if(complete&&used===0){
+      detail.append(T('本次没有可供取材的章节。请检查导入的正文和分章。',
+        'No chapters were available for sampling. Check the imported text and chapter breaks.'));
+    }else if(noPassages){
+      const total=delivery.boundary_candidates;
+      if(total>0&&delivery.boundary_approved===0){
+        detail.append(T(total+' 个候选篇幅均未通过边界审核。',
+          total===1?'The only candidate passage did not pass boundary review.':'None of the '+total+' candidate passages passed boundary review.'));
+      }else if(total===0){
+        detail.append(T('本次取材没有找到候选篇幅。','No candidate passages were found in the sampled text.'));
+      }else detail.append(T('本次没有篇幅入选。','No passages were selected.'));
+    }else{
+      detail.append(T('符合条件的材料少于取样目标。可以增加同一作者的章节，再创建项目。',
+        'Fewer items qualified than the sampling targets. Try adding more chapters by this author in a new project.'));
+    }
+    if(noPassages)detail.append(T('本次跳过篇幅构题，其余材料仍可下载。',' Passage task creation was skipped. Other materials are still in the ZIP.'));
+    return detail;
   }
   function projectAction(ctx,parent,delivery,task) {
     const parentId=parent.id,stage=delivery.stage,preview=parent.config.mode==='pools',ready=stage==='ready';
@@ -981,7 +1133,10 @@
       next.append(link(T('核对项目','Check project'),homeRun(parentId),'button primary'));
     }else if(ready){
       title=T('项目成果包已就绪','Your project ZIP is ready');
-      copy=T('核对下方数量，然后下载包含语料、写作任务和剩余原文的成果包。','Check the counts below, then download your materials, writing tasks and remaining source text together.');
+      const hasSelections=['passages','paragraphs','sentences'].some(k=>delivery.counts[k]>0);
+      copy=hasSelections?T('完整 ZIP 含原文和参考答案。盲写时请只发送题面，避免泄露答案。',
+        'The full ZIP includes source texts and reference answers. Share only the prompts with blind writers.'):
+        T('本次没有选出材料。仍可下载含原文的完整 ZIP。','No materials were selected. You can still download the full ZIP with the source text.');
       const download=button(T('下载项目成果包','Download project ZIP'),true);
       next.append(download);
       activate(ctx,download,feedback,async()=>{
@@ -1015,7 +1170,8 @@
       activate(ctx,resume,feedback,async()=>{await api(runPath(active.id,'/resume'),{method:'POST',json:{}});navigate(ctx,homeRun(parentId));});
     }else if(preview&&parent.status==='completed'){
       title=T('候选预览已就绪','Candidate preview is ready');
-      copy=T('可对照原文浏览三类候选。要生成包含写作任务的正式成果包，请从这份原文创建审核项目。','Browse the three candidate types in context. To produce a ZIP with writing tasks, start a reviewed project using this source.');
+      copy=T('篇幅、段落和句子可取自同一章。正式项目会避开已选材料，数量可能更少。',
+        'All three candidate types can come from the same chapter. Reviewed projects avoid reusing selections and may yield fewer items.');
       next.append(link(T('浏览候选','Browse candidates'),href(['runs',parentId,'results']),'button primary'),
         link(T('使用此原文创建正式项目','Create reviewed project'),href(['new'],{
         dataset:parent.config.dataset_id,author:parent.config.author,genre:parent.config.genre,prompt_language:parent.config.prompt_language
@@ -1024,7 +1180,9 @@
       title=active.status==='queued'?T('已排队','Project queued'):T('正在处理','Processing');
       copy=T('本页会自动更新。离开后可从「我的项目」继续。','This page updates automatically. Reopen it from My projects whenever you return.');
     }
-    return {active,title,copy,next,feedback};
+    const icon=ready?'parcel':stage==='tasks'||stage==='tasks_needed'?'pencil':
+      preview||active.status==='waiting_review'?'inspect':'import';
+    return {active,title,copy,next,feedback,icon};
   }
   function watchProject(ctx,active,feedback,canRefresh=()=>true) {
     if(['running','queued','waiting_review'].includes(active.status)) {
@@ -1053,7 +1211,7 @@
       const source=await get(ctx,'/datasets/'+enc(dataset));
       const retry=button(T('重新检查','Check again'),true);retry.onclick=route;
       show(ctx,link(T('我的项目','My projects'),href(['projects']),'back'),heading(sourceName(source)),
-        panel(node('h2','',T('暂时无法核对成果包','Could not verify the project ZIP')),node('p','error',error.message),
+        panel(node('h2','',T('暂时无法核对成果包','Could not verify the project ZIP')),node('p','error',errorText(error)),
           actions(retry,parent.status==='completed'?link(T('浏览已有材料','Browse available materials'),href(['runs',projectId,'results']),'button'):null,
             link(T('从此原文新建项目','Start a project with this source'),href(['new'],{dataset,author:parent.config.author,genre:parent.config.genre}),'button'))));
       return;
@@ -1078,33 +1236,45 @@
     ctx.flowStep=preview?null:step;
     const action=projectAction(ctx,parent,delivery,task);
     const kinds=['passages','paragraphs','sentences','tasks','training_reserve'];
-    const packagePanel=node('section','panel stack',node('h2','',preview?T('候选内容','Candidate contents'):T('成果包内容','Package contents')));
+    const report=sample.report;
+    const scope=node('div','package-scope',node('h2','',preview?T('候选内容','Candidate contents'):T('成果包内容','Package contents')));
+    if(Number.isInteger(report?.total_chapters)&&Number.isInteger(report.extraction_chapters)){
+      const {total_chapters:all,extraction_chapters:used}=report;
+      scope.append(node('span','muted',T('共 '+all+' 章 · 取材 '+used+' 章',
+        used+' of '+all+' chapter'+(all===1?'':'s')+' sampled')));
+    }
+    const summary=node('div','section-head',scope);
+    if(delivery.has_paragraph_questions===true&&delivery.counts.paragraphs>0){
+      summary.append(node('div','actions',node('span','muted',T('段落补写','Paragraph completion')),
+        link(T('只看题面','Prompt only'),href(['runs',parentId,'results'],{kind:'paragraphs',blind:'1'}),'button')));
+    }
+    const packagePanel=node('section','panel stack project-totals',summary);
     const contents=node('div','package-grid');
     for(const k of (preview?kinds.slice(0,3):kinds)){
-      const n=delivery.counts[k]??(preview&&sample.report?.phase==='complete'?sample.report.selected?.[k]:null);
+      const n=delivery.counts[k]??(preview&&report?.phase==='complete'?report.selected?.[k]:null);
       const target=k==='tasks'?task:parent;
-      const label=k==='training_reserve'?T('剩余语料','Remaining text'):term(k);
-      const count=Number.isInteger(n)?node('span','package-count',String(n)):node('span','package-pending',T('待统计','Pending'));
-      const box=node('div','package-entry',node('span','package-label',label),count,
-        k==='training_reserve'?node('small','',T('训练留用整章','untouched training chapters')):null);
+      const reserved=k==='training_reserve';
+      const label=reserved?T('训练留用','Training reserve'):term(k);
+      const count=Number.isInteger(n)?node('span','package-count',String(n),
+        reserved?node('span','chapter-unit',T(' 章',n===1?' chapter':' chapters')):null):node('span','package-pending',T('待统计','Pending'));
+      const missing=report?.phase==='complete'?report.shortfall?.[k]:null;
+      const box=node('div','package-entry',node('span','package-label',label),
+        node('div','package-value',count,missing>0?node('span','package-short',T('差 '+missing,missing+' short')):null));
       if(k!=='training_reserve'&&target?.status==='completed'&&(!Number.isInteger(n)||n>0)){
+        box.querySelector('.package-label').append(pixel('arrow'));
         const review=link(box,href(['runs',target.id,'results'],{kind:k}),'package-item');
-        review.title=language.text('浏览条目','Browse items');contents.append(review);
+        localizedAttr(review,'title','浏览条目','Browse items');
+        contents.append(review);
       }else contents.append(node('div','package-item',box));
     }
     packagePanel.append(contents);
-    if(ready&&delivery.counts.passages===0)packagePanel.append(node('p','muted',T('本次没有入选篇幅，写作任务为零。其他材料和剩余语料仍可下载。','This project selected no passages, so it has no writing tasks. Other materials and remaining text are available in the ZIP.')));
-    if(!preview)packagePanel.append(node('p','muted',T('剩余语料分为两份：可独立用于训练的整章，以及扣除三类目标后的原文余段。余段可能出现在题目上下文中。','Remaining text comes in two files: whole chapters reserved for training and text left after subtracting the three target types. The latter may appear in question contexts.')));
+    const note=samplingNote(parent,delivery,report);
+    if(note)packagePanel.append(note);
     if(ready&&delivery.counts.passages>delivery.counts.tasks)packagePanel.append(node('p','muted',T('部分篇幅未产生通过审核的题面。任务索引列出已通过题面与篇幅的对应关系。','Some passages yielded no approved task. The task index links each approved task to its passage.')));
-    const meta=node('p','hero-meta',friendlyAuthor(parent.config.author),' · ',term(parent.config.genre));
-    const state=node('section','project-hero project-state',
-      node('div','project-hero-copy',projectTitle(sourceName(source),'h1'),meta,
-        node('h2','hero-state',action.title),node('div','hero-description',action.copy),action.next,action.feedback),
-      sourceFolio(ctx,parent));
-    if(['running','queued'].includes(action.active.status))state.classList.add('processing');
-    const sampling=sample.report?disclosure('取样配额与训练留量','Sampling targets and reserve',samplingSummary(sample.report)):null;
+    const state=projectBanner(parent,sourceName(source),action,action.next,true);
+    const sampling=report?disclosure('取样配额与训练留量','Sampling targets and reserve',samplingSummary(report)):null;
     show(ctx,link(T('我的项目','My projects'),href(['projects']),'back'),state,packagePanel,sampling,
-      link(T('查看导入的原文','Read the imported chapters'),href(['library',source.id],{project:parentId})));
+      link(T('查看导入的原文','Read the imported chapters'),href(['library',source.id],{project:parentId})),sourceFolio(ctx,parent));
     watchProject(ctx,action.active,action.feedback);
   }
 
@@ -1153,7 +1323,7 @@
   function instruction(stage,wholeUnit) {
     if (stage==='boundary' && wholeUnit) return T(
       '这是一篇作品或一整章。只查首尾有无残损、截断或混入标题和编者说明。承接前文、对话开场和开放结局都可以保留。边界无法确认时请选择「排除」。',
-      'Check the beginning and end of this story or chapter for missing text, damage, headings or editorial material. Continuations, opening dialogue and open endings are allowed. Exclude it if the boundaries are uncertain.');
+      'Check both ends for cuts, damage, headings or editorial notes. Dialogue, continuations and open endings are fine. If unsure, exclude it.');
     const hints={
       boundary:['通读篇幅正文，判断从这里开始、到这里结束能否独立读懂。需要时可展开前后文核对。若开头有片外指代，结尾截断句子、引语或必要条件，或边界无法确认，请选「排除」。',
         'Read the full passage and decide whether it stands on its own from beginning to end. Expand the surrounding context if needed. Exclude it if the opening depends on an outside reference, the ending cuts off a sentence, quotation or condition, or the boundary is uncertain.'],
@@ -1168,6 +1338,10 @@
     const title=node('h3','candidate-title',node('span','',T('候选 ','Candidate '),String(i+1),g.chapter_title?' · '+g.chapter_title:''));
     const evidence=node('div','review-evidence'), judgment=node('div','review-judgment stack');
     const sheet=node('section','review-sheet candidate-sheet',title,node('div','candidate-layout',evidence,judgment));
+    const decide=button(T('到判断区','Go to decision')),read=button(T('回到阅读处','Back to reading'));
+    title.append(decide);
+    decide.onclick=()=>focusAt(judgment.querySelector('select,input,textarea'));
+    read.onclick=()=>focusAt(evidence);
     const reason=editText('reason-'+i);
     const binding={candidate_id:g.candidate_id,input_hash:g.input_hash};
     const locator=(candidate,test)=>sourceLocator(ctx,()=>get(ctx,jobPath+'/source?'+new URLSearchParams({candidate_id:candidate})),test);
@@ -1201,7 +1375,7 @@
         const selected_ids=choices.filter(([,box])=>box.checked).map(([sid])=>sid);
         if (!selected_ids.length && !none.checked) {
           choices[0]?.[1].focus();
-          throw Error(language.text('请为本段选择句子，或明确选中「本段候选均不合格」。','Select one or more sentences, or explicitly choose none.'));
+          throw localizedError('请为本段选择句子，或明确选中「本段候选均不合格」。','Select one or more sentences, or explicitly choose none.');
         }
         return {...binding,selected_ids,reason:reason.value.trim()};
       };
@@ -1226,11 +1400,11 @@
       chosen=()=>Boolean(decision.value);
       collect=()=>({...binding,decision:decision.value,reason:reason.value.trim()});
     }
-    judgment.append(field(T('判断依据','Reason for this decision'),reason));
+    judgment.append(field(T('判断依据','Reason for this decision'),reason),actions(read));
     return {sheet,ready:()=>chosen()&&Boolean(reason.value.trim()),collect:()=>{
       if(!reason.value.trim()){
         reason.focus();
-        throw Error(language.text('请填写判断依据。','Enter a reason for this decision.'));
+        throw localizedError('请填写判断依据。','Enter a reason for this decision.');
       }
       return collect();
     }};
@@ -1259,7 +1433,7 @@
       collect=()=>{
         const task=Object.fromEntries(entries.map(([k,e])=>[k,e.value.trim()]));
         task.narrative_progression=task.narrative_progression.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-        if (![2,3].includes(task.narrative_progression.length)) throw Error(language.text('情节推进需填写两至三行。','Enter two or three narrative stages.'));
+        if (![2,3].includes(task.narrative_progression.length)) throw localizedError('情节推进需填写两至三行。','Enter two or three narrative stages.');
         return {id:item.id,task};
       };
     } else if(stage==='audit') {
@@ -1273,7 +1447,7 @@
       sheet.append(field(T('审核判断','Decision'),accept),field(T('依据及修订意见','Reason and requested changes'),reason));
       collect=()=>{
         const values=scores.map(s=>Number(s.value));
-        if(accept.value==='yes' && Math.min(...values)<4) throw Error(language.text('四项均达到 4 分才能通过。','Approval requires all four scores to reach 4.'));
+        if(accept.value==='yes' && Math.min(...values)<4) throw localizedError('四项均达到 4 分才能通过。','Approval requires all four scores to reach 4.');
         return {id:item.id,scores:values,accept:accept.value==='yes',reason:reason.value.trim()};
       };
     } else {
@@ -1283,8 +1457,8 @@
     }
     return {sheet,collect};
   }
-  function automaticTasks(ctx,id,connection,buttons,acquire,release) {
-    const start=button(T('连续执行本次构题','Run remaining writing steps'),true);
+  function automaticTasks(ctx,id,executeJob,buttons,acquire,release) {
+    const start=button(T('连续执行本次构题','Run remaining writing steps'));
     const stop=button(T('本环节后暂停','Pause after this step'));
     const message=notice();stop.hidden=true;buttons.push(start);
     let pause=false;
@@ -1302,16 +1476,15 @@
             const jobs=await get(ctx,runPath(id,'/jobs'));
             const job=jobs.items[0];
             if(job){
-              const active=await get(ctx,'/model-connection');
-              if(!active.configured||active.service!==connection.service||active.model!==connection.model)
-                throw Error(language.text('模型连接已更改，请刷新后确认。','The model connection changed. Refresh and confirm the new connection.'));
               if(pause||current!==ctx)break;
-              message.replaceChildren(T('正在执行','Running'),' · ',term(job.stage,stageTitles),' · ',active.model);
-              await api(runPath(id,'/jobs/'+enc(job.id)+'/execute'),{method:'POST',json:{}});
+              message.replaceChildren(T('正在执行','Running'),' · ',term(job.stage,stageTitles));
+              const path=runPath(id,'/jobs/'+enc(job.id));
+              await executeJob(path,completed);
+              markSubmitted(path);
               completed++;lastWork=Date.now();continue;
             }
           }
-          if(Date.now()-lastWork>180000)throw Error(language.text('后台仍在准备材料，可以稍后从处理进度继续。','Preparation is taking longer. You can resume from progress later.'));
+          if(Date.now()-lastWork>180000)throw localizedError('后台仍在准备材料，可以稍后从处理进度继续。','Preparation is taking longer. You can resume from progress later.');
           await new Promise(done=>setTimeout(done,850));
         }
         if(current===ctx)navigate(ctx,homeRun(id));
@@ -1320,12 +1493,88 @@
         if(current===ctx && pause)message.replaceChildren(T('已暂停','Paused'),' · ',String(completed));
       }
     });
-    return panel(node('strong','',T('由模型分步构题','Generate with independent model steps')),
-      node('p','muted',T('保持此页打开，系统会将各阶段分开发送给','With this page open, each step is sent as a fresh request to'),' ',connection.model,' · ',connection.service,
-        T('。修订也会调用模型。','; revisions also use the model.')),actions(start,stop),message);
+    return node('div','stack small',
+      node('p','',T('分步发送剩余材料，多次调用模型，含修订。请保持此页打开。','Send the remaining steps in separate calls, including revisions. Keep this page open.')),
+      actions(start,stop),message);
+  }
+  // A shape guide for the editor only. Stage validation still belongs to the engine.
+  function responseShape(packet,academic) {
+    const {stage,input_hash,job_id}=packet, text='<text>', flag='<true | false>';
+    if(packet.groups){
+      const group=packet.groups[0];
+      const choice=stage==='sentence'?{selected_ids:['<candidate_id>']}:{decision:'<keep | drop>'};
+      return {results:[{candidate_id:group?.candidate_id,input_hash:group?.input_hash,...choice,reason:text}]};
+    }
+    if(academic){
+      let result;
+      if(stage==='analyze')result={
+        eligibility:{status:'<eligible | ineligible | needs_human_review>',reason:text},
+        argument_map:{central_problem:text,central_claim:'<text | null>',major_components:[
+          {id:text,role:text,content:text,centrality:text,evidence_quote:text}],
+          relations:[{source:text,target:text,type:text}],discourse_functions:[text],central_trajectory:text,potential_leakage:[text]}};
+      else if(stage==='audit')result={
+        review:{decision:'<approve | revise>',scores:{executability:'<1–5>',mainline_retention:'<1–5>',
+          abstraction:'<1–5>',leakage_safety:'<1–5>',field_nonredundancy:'<1–5>'},reason:text,revision_request:'<text | null>'},
+        high_risk_leakage:flag,repair_target:'<task | argument_map | null>'};
+      else result={schema_version:'apt_task_v1_1',writing_goal:text,central_question:text,
+        argumentative_throughline:text,conceptual_scope:[text],constraints:[text]};
+      return {job_id,input_hash,result};
+    }
+    const fields={
+      map:{eligible:flag,map:text},
+      task:{task:{scene_premise:text,dramatic_pressure:text,narrative_progression:[text,text],perspective:text,writing_constraints:text}},
+      audit:{scores:Array(4).fill('<1–5>'),accept:flag,reason:text},write:{text}
+    };
+    return {input_hash,results:[{id:packet.items?.[0]?.id,...fields[stage]}]};
+  }
+  function parseResponse(value,packet,shape) {
+    let envelope;
+    try { envelope=JSON.parse(value); }
+    catch {
+      throw localizedError('JSON 语法有误。请只粘贴一个 JSON 对象，去掉代码围栏，检查引号和逗号。',
+        'Invalid JSON syntax. Paste one JSON object without code fences. Check quotes and commas.');
+    }
+    const response=!shape.result&&envelope?.response ? envelope.response : envelope;
+    function checkFields(obj,example,path=''){
+      if(!obj||typeof obj!=='object'||Array.isArray(obj))
+        throw localizedError((path||'答卷')+' 应为 JSON 对象。',(path||'Response')+' must be an object.');
+      for(const [key,sample] of Object.entries(example)){
+        const field=path?path+'.'+key:key;
+        if(!Object.hasOwn(obj,key))throw localizedError('缺少字段 '+field+'。','Missing field '+field+'.');
+        if(key==='argument_map'&&obj[key]===null)continue;
+        if(Array.isArray(sample)){
+          if(!Array.isArray(obj[key]))throw localizedError(field+' 应为数组。',field+' must be an array.');
+          if(key!=='results'&&typeof sample[0]==='object')obj[key].forEach((row,i)=>checkFields(row,sample[0],field+'['+i+']'));
+        }else if(sample&&typeof sample==='object')checkFields(obj[key],sample,field);
+      }
+    }
+    function match(actual,expected,path){
+      if(actual!==expected)throw localizedError(path+' 与本次材料不符，请从原始材料照抄。',path+' does not match. Copy it from this packet.');
+    }
+    checkFields(response,shape);
+    if(!packet.groups)match(response.input_hash,packet.input_hash,'input_hash');
+    if(shape.result){
+      match(response.job_id,packet.job_id,'job_id');
+    }else{
+      const id=packet.groups?'candidate_id':'id', inputs=packet.groups||packet.items;
+      const remaining=new Map(inputs.map(item=>[item[id],item]));
+      response.results.forEach((row,i)=>{
+        const path='results['+i+']';
+        checkFields(row,shape.results[0],path);
+        const item=remaining.get(row[id]);
+        if(!item)throw localizedError(path+'.'+id+' 重复或不属于本组。',path+'.'+id+' is repeated or not in this batch.');
+        if(packet.groups)match(row.input_hash,item.input_hash,path+'.input_hash');
+        remaining.delete(row[id]);
+      });
+      if(remaining.size){
+        const missing=remaining.keys().next().value;
+        throw localizedError('results 缺少 '+missing+' 的答卷。','Missing response for '+missing+' in results.');
+      }
+    }
+    return envelope;
   }
   async function jobsPage(ctx,id) {
-    const [run,jobs,health,conn]=await Promise.all([get(ctx,runPath(id)),get(ctx,runPath(id,'/jobs')),get(ctx,'/health'),get(ctx,'/model-connection')]);
+    const [run,jobs,conn]=await Promise.all([get(ctx,runPath(id)),get(ctx,runPath(id,'/jobs')),get(ctx,'/model-connection')]);
     const projectId=run.config.parent_run_id||id;
     ctx.flowStep=run.config.kind==='tasks'?2:1;
     if (!jobs.items.length) {
@@ -1359,7 +1608,7 @@
         materials=packet.groups.map(g=>{
           const text=texts.get(g.candidate_id);
           if (typeof text!=='string'||!text.trim()||!text.startsWith(g.head)||!text.endsWith(g.tail))
-            throw Error(language.text('正文与当前候选不匹配。','The passage text does not match this candidate.'));
+            throw localizedError('正文与当前候选不匹配。','The passage text does not match this candidate.');
           return {...g,text};
         });
       } catch (error) {
@@ -1369,7 +1618,7 @@
     }
     const groups=corpus ? materials.map((g,i)=>corpusReviewGroup(ctx,jobPath,stage,g,i))
       : (packet.items||[]).map((g,i)=>fictionReviewGroup(stage,g,i));
-    const feedback=notice(),tools=actions(),buttons=[];
+    const buttons=[];
     let busy=false;
     function acquire(){
       if(busy)return false;
@@ -1380,7 +1629,7 @@
       if(!acquire())return;
       try {
         const result=await request();
-        drafts.delete(jobPath);
+        markSubmitted(jobPath);
         navigate(ctx,result.status==='waiting_review'?href(['runs',id,'jobs']):homeRun(id));
       } finally {
         release();
@@ -1388,19 +1637,25 @@
     }
     const form=node('form','stack review-batch');
     const progress=node('span','review-progress');
+    const jumpToSubmit=button(T('到提交区','Go to submission'));
+    const draftStatus=node('span','draft-status',T('尚未提交，刷新会丢失。','Not submitted. Refreshing will discard edits.'));
+    draftStatus.setAttribute('role','status');
     const gauge=node('progress','review-gauge');
     gauge.max=Math.max(1,groups.length);
     gauge.setAttribute('aria-hidden','true');
     const brief=corpus?node('div','review-brief',
       node('div','review-instructions',node('h2','',T('手动审核','Review by hand')),node('p','',instruction(stage,packet.groups?.[0]?.whole_unit))),
-      node('div','review-counter',progress,gauge)):null;
+      node('div','review-counter',progress,gauge,jumpToSubmit)):null;
     function updateProgress(){
+      const dirty=hasEdits(drafts.get(jobPath));
+      draftStatus.hidden=!dirty;
       if(!corpus)return;
       const ready=groups.filter(g=>g.ready()).length;
       gauge.value=ready;
-      progress.replaceChildren(T('本组已填写 ','Decisions filled in: '),String(ready)+' / '+groups.length);
+      progress.replaceChildren(T('已填 ','Filled '),String(ready)+' / '+groups.length,T(' · 尚未提交',' · Not submitted'));
     }
     if(brief)form.append(brief);
+    else form.append(actions(jumpToSubmit));
     if(groups.length>1) {
       const jump=select('review_item',groups.map((g,index)=>option(String(index),
         '第 '+(index+1)+' 条，共 '+groups.length+' 条','Item '+(index+1)+' of '+groups.length)));
@@ -1420,16 +1675,28 @@
     const note=node('small','muted',T('本组判断可在提交前修改。提交后继续处理下一组或下一阶段。','You can edit these decisions until you submit. Submission continues to the next group or stage.'));
     const submit=button(T('提交本组判断','Submit this group'),true,'submit');
     const formNotice=notice();
-    form.append(node('div','review-submit stack',note,actions(submit),formNotice));buttons.push(submit);
+    jumpToSubmit.onclick=()=>focusAt(submit);
+    const submission=node('div','review-submit stack',note,actions(submit),formNotice);
+    form.append(submission);buttons.push(submit);
     activate(ctx,submit,formNotice,()=>send(()=>{
       const results=groups.map(g=>g.collect());
       return api(jobPath,{method:'PUT',json:corpus?{results}:{input_hash:packet.input_hash,results}});
     }),form);
     const saved=drafts.get(jobPath)||{};
-    function storeDraft() {
-      const values={};for(const c of form.elements) if(c.name) values[c.name]=c.type==='checkbox'?c.checked:c.value;
-      drafts.set(jobPath,{...drafts.get(jobPath),fields:values});
+    function readFields(){
+      const values={};
+      for(const c of form.elements)if(c.name && c.name!=='review_item')values[c.name]=c.type==='checkbox'?c.checked:c.value;
+      return values;
+    }
+    const initial=readFields();
+    function remember(changes){
+      drafts.set(jobPath,{...drafts.get(jobPath),...changes});
+      protectEdits();
       updateProgress();
+    }
+    function storeDraft() {
+      const fields=readFields();
+      remember({fields,fieldsChanged:Object.keys(fields).some(key=>fields[key]!==initial[key])});
     }
     for(const c of form.elements) if(c.name && saved.fields && Object.hasOwn(saved.fields,c.name)) {
       if(c.type==='checkbox') c.checked=saved.fields[c.name];else c.value=saved.fields[c.name];
@@ -1438,6 +1705,9 @@
     form.addEventListener('input',storeDraft);
     form.addEventListener('change',storeDraft);
     const answer=editText('response'),actor=input('text','actor'),model=input('text','model');
+    const shape=responseShape(packet,academic);
+    answer.rows=8;
+    answer.spellcheck=false;
     answer.value=saved.answer||'';actor.value=saved.actor||'';model.value=saved.model||'';
     actor.required=model.required=academic;
     const rawNotice=notice(),rawSend=button(T('提交外部答卷','Import response'),true,'submit');buttons.push(rawSend);
@@ -1445,27 +1715,65 @@
       academic?field(T('独立审核者标识','Independent reviewer identity'),actor):null,
       academic?field(T('实际使用的模型','Model used'),model):null,
       field(T('审核响应 JSON','Response JSON'),answer),actions(rawSend),rawNotice);
-    rawForm.oninput=()=>drafts.set(jobPath,{...drafts.get(jobPath),answer:answer.value,actor:actor.value,model:model.value});
+    buttons.push(picker,...form.querySelectorAll('select,input,textarea'),answer,actor,model);
+    rawForm.oninput=()=>remember({answer:answer.value,actor:actor.value,model:model.value});
     activate(ctx,rawSend,rawNotice,()=>send(()=>{
-      let response;
-      try { response=JSON.parse(answer.value); } catch { throw Error(language.text('答卷格式有误，请检查 JSON。','Enter valid response JSON.')); }
+      const response=parseResponse(answer.value,packet,shape);
       return api(jobPath,{method:'PUT',json:academic?{actor:actor.value.trim(),model:model.value.trim(),response}:response});
     }),rawForm);
-    if(health.model_service) {
-      const execute=button(T('用模型执行当前环节','Run this step with the model'),corpus);buttons.push(execute);tools.append(execute);
-      activate(ctx,execute,feedback,()=>send(()=>api(jobPath+'/execute',{method:'POST',json:{}})));
-    }
     const academicSource=packet.payload?.source_text;
-    const modelSettings=connectionPanel(ctx,conn);
+    const modelSettings=connectionPanel(ctx,conn,buttons);
+    const modelPanel=node('section','stack review-method',node('h2','',T('使用模型','Use model')),modelSettings);
     if(!conn.configured){
       modelSettings.open=true;
       modelSettings.querySelector('button[type=submit]')?.classList.add('primary');
+    } else if(!conn.version||!conn.destination){
+      modelPanel.append(node('p','error',T('无法核对接收方。请重启工作台并重新载入。','Cannot verify the recipient. Restart the workbench and reload.')));
+    } else {
+      // Keep the version shown on this page for every step, including revisions.
+      async function executeJob(path,completed=0) {
+        try {
+          return await api(path+'/execute',{method:'POST',json:{connection_version:conn.version}});
+        } catch(error) {
+          if(error.code==='model_connection_changed' && current===ctx)
+            await showChangedConnection(ctx,modelPanel,conn,completed);
+          throw error;
+        }
+      }
+      const execute=button(T('用模型执行当前环节','Run this step with the model'),true),feedback=notice();
+      buttons.push(execute,...modelSettings.querySelectorAll('input:not([type=checkbox])'));
+      activate(ctx,execute,feedback,()=>send(()=>executeJob(jobPath)));
+      const recipient=node('div','model-destination stack small',
+        node('p','',T('将材料发送给','Send material to'),' ',modelRecipient(conn)),
+        node('p','',T('模型的答卷会直接提交，无需再次确认。','Model responses are submitted immediately without another confirmation.')));
+      const once=node('div','stack small',
+        node('p','',corpus?T('调用 1 次，发送本组候选材料及审核要求。','One call sends this group of candidates and the review criteria.'):
+          T('调用 1 次，只发送当前环节的材料及要求。','One call sends only the material and instructions for this step.')),
+        actions(execute),feedback);
+      const options=node('div','model-options',once,
+        corpus?null:automaticTasks(ctx,id,executeJob,buttons,acquire,release));
+      modelPanel.append(recipient,options);
+      modelSettings.addEventListener('input',()=>{
+        const discard=button(T('放弃连接更改','Discard connection edits'));
+        discard.onclick=()=>{if(current===ctx)route();};
+        options.replaceChildren(node('div','stack small',T('请先保存或放弃连接更改，再执行模型。','Save or discard your connection edits before running the model.'),actions(discard)));
+        recipient.hidden=true;
+      },{once:true});
     }
-    const modelPanel=node('section','stack review-method',node('h2','',T('使用模型','Use model')),
-      corpus?node('p','muted',T('模型会收到本组候选及审核要求。执行后，其答卷将作为本组判断提交。','The model receives this group and its criteria. Running the step submits its response as the group decision.')):null,
-      modelSettings,!corpus&&conn.configured?automaticTasks(ctx,id,conn,buttons,acquire,release):null,tools,feedback);
-    const externalPanel=node('section','stack review-method',node('h2','',T('导入外部答卷','Import an external response')),
-      details('查看原始审核材料','Original review packet',packet),rawForm);
+    const contract=details('返回格式示意','Expected response structure',shape,true);
+    contract.classList.add('return-shape');
+    contract.querySelector('summary').after(node('p','muted',
+      academic?T('只粘贴含 job_id、input_hash 和 result 的对象。审核者和模型在下方另填。','Paste only the object with job_id, input_hash and result. Fill in reviewer and model separately.'):
+        T('这里只展示第一项。每个编号返回一项，编号和 input_hash 请照抄。','Only the first item is shown. Return one entry per ID. Copy IDs and input_hash exactly.'),
+      T(' 尖括号表示占位，布尔值、数字和 null 不加引号。',' Replace angle brackets with real values. Leave booleans, numbers and null unquoted.'),
+      stage==='analyze'?T('只有 eligible 时填写 argument_map，其余情况填 null。',' Use an argument_map only for eligible inputs. Otherwise use null.'):null));
+    const externalPanel=node('section','stack review-method',
+      node('h2','',T('导入外部答卷','Import an external response')),
+      node('p','muted',stage==='write'?T('本环节收取按题面写出的正文，按下方结构返回。','Return the blind draft in the structure below.'):
+        T('材料可能含原文，请只交给本环节的独立审核者。这里接收审核或构题答卷，请勿粘贴盲写稿。',
+          'The packet may contain source text. Share it only with the independent reviewer for this step. Submit a review or task response here, not a blind draft.')),
+      copyControl(T('复制本次要求与材料','Copy instructions and materials'),JSON.stringify(packet,null,2),['已复制本组材料。','Packet copied.']),
+      details('查看原始审核材料','Original review packet',packet),node('div','response-editor',contract,rawForm));
     const modes=[];
     if(corpus){
       let manual=form;
@@ -1473,15 +1781,16 @@
         const retry=button(T('重新载入正文','Reload passages'),true);
         retry.onclick=()=>navigate(ctx,href(['runs',id,'jobs'],{job:selected.id}));
         manual=panel(node('h2','',T('篇幅正文未能载入','Full passages could not be loaded')),
-          node('p','error',passageError.message),actions(retry));
+          node('p','error',errorText(passageError)),actions(retry));
       }
       modes.push(['manual',T('手动审核','Review by hand'),manual]);
     }
-    modes.push(['model',T('使用模型','Use model'),modelPanel],['external',T('导入答卷','External response'),externalPanel]);
+    modes.push(['model',conn.configured?T('使用模型','Use model'):T('连接模型','Connect model'),modelPanel],
+      ['external',corpus?T('导入答卷','External response'):T('复制材料并导入答卷','Copy packet and import response'),externalPanel]);
     if(!corpus&&groups.length)modes.push(['fields',T('填写独立答卷','Record independent response'),form]);
     const switches=node('div','review-modes');
     switches.setAttribute('role','group');
-    switches.setAttribute('aria-label',language.text('处理方式','Review method'));
+    localizedAttr(switches,'aria-label','处理方式','Review method');
     const choices=modes.map(([key,label,body])=>{
       const control=button(label);
       body.id='review-mode-'+key;
@@ -1496,17 +1805,17 @@
         choice.control.setAttribute('aria-pressed',String(choice.key===key));
       }
     }
-    chooseMode(choices.find(choice=>choice.key===saved.mode)?.key||choices[0].key);
+    chooseMode(choices.find(choice=>choice.key===saved.mode)?.key||(!corpus&&!conn.configured?'external':choices[0].key));
     show(ctx,runBack(projectId),heading(term(stage,stageTitles)),node('div','review-workspace stack',
       jobs.items.length>1?field(T('选择本次审核材料','Choose a review batch'),picker):null,
       !corpus?node('p','muted',T('各环节由独立审核者处理。','Use a separate reviewer for each stage.')):null,
-      switches,
+      node('div','actions',switches,draftStatus),
       academicSource||packet.payload?.task?disclosure('查看本环节参考材料','View this step’s source material',
         academicSource?readingSection('原篇幅','Source passage',prose(academicSource)):null,
         packet.payload?.task?readingSection('写作题面','Writing task',taskText(packet.payload.task)):null):null,
-      !corpus?disclosure('查看完整构题流程','View the writing workflow',methodGuide(run.config.genre,run.config.write)):null,
       disclosure('查看本环节完整要求','Read the full instructions',prose(packet.prompt)),
-      ...modes.map(([, ,body])=>body)));
+      ...modes.map(([, ,body])=>body),
+      !corpus?disclosure('查看完整构题流程','View the writing workflow',methodGuide(run.config.genre,run.config.write)):null));
   }
 
   function highlightSpans(text,spans) {
@@ -1559,7 +1868,7 @@
           &&Number.isSafeInteger(s[0])&&Number.isSafeInteger(s[1])&&s[0]>=0&&s[0]<s[1]
           &&s[1]<=chars.length&&(i===0||s[0]>=spans[i-1][1]))
           ||!matchTarget(spans.map(([a,b])=>chars.slice(a,b).join('')).join('')))
-          throw Error(language.text('来源坐标与本条文字不一致。可继续查看当前材料。','The source offsets do not match this item. The review material is still available.'));
+          throw localizedError('来源坐标与本条文字不一致。可继续查看当前材料。','The source offsets do not match this item. The review material is still available.');
         const extract=highlightSpans(chars,spans);
         extract.classList.add('chapter-scroll');
         extract.setAttribute('role','region');
@@ -1617,6 +1926,7 @@
       try {
         annotation=await api(path,{method:'PUT',json:{decision:key,note:note.value}});
         if(noteDrafts.get(path)===annotation.note)noteDrafts.delete(path);
+        protectEdits();
         decision=annotation.decision;
         onSaved(annotation);
         feedback.replaceChildren(node('span','ok',T('已保存','Saved')));
@@ -1630,6 +1940,7 @@
     note.oninput=()=>{
       if(note.value===(annotation?.note||''))noteDrafts.delete(path);
       else noteDrafts.set(path,note.value);
+      protectEdits();
       feedback.replaceChildren();update();
     };
     update();
@@ -1656,7 +1967,55 @@
       disclosure('技术信息与来源坐标','Technical details and source offsets',
         node('pre','copybox',JSON.stringify({id:item.id,record,...(item.binding?{binding:item.binding}:{})},null,2))));
   }
+  function copyControl(label,value,success) {
+    const copy=button(label,true),status=notice();
+    copy.onclick=async()=>{
+      copy.disabled=true;
+      try {
+        await navigator.clipboard.writeText(value);
+        status.replaceChildren(node('span','ok',T(...success)));
+      } catch {
+        const text=editText('copy',false);
+        text.readOnly=true;text.value=value;
+        status.replaceChildren(field(T('浏览器未允许自动复制。请手动复制已选文字。','Clipboard unavailable. Copy the selected text manually.'),text));
+        text.focus();text.select();
+      } finally { copy.disabled=false; }
+    };
+    return node('div','copy-control',copy,status);
+  }
+  async function blindPage(ctx,id) {
+    const path=offset=>href(['runs',id,'results'],{kind:'paragraphs',blind:'1',offset});
+    const sample=ctx.query.get('sample_id');
+    const query=new URLSearchParams(sample?{sample_id:sample}:{offset:ctx.query.get('offset')||0});
+    const {total,offset,items}=await get(ctx,runPath(id,'/paragraph-questions?'+query));
+    const title=heading(T('只看题面','Prompt only'));
+    if(!total){
+      show(ctx,runBack(id),title,panel(T('本次没有抽到可遮盖的自然段。请返回项目查看取材统计。','No paragraph was sampled for masking. See the project for extraction counts.')));
+      return;
+    }
+    const value=items[0].masked_context;
+    const [before,after]=value.split('[MASK]');
+    const gap=node('mark','prompt-gap','[MASK]');
+    gap.tabIndex=-1;
+    const locate=button(T('定位缺段','Find gap'));
+    locate.onclick=()=>{
+      gap.focus({preventScroll:true});
+      gap.scrollIntoView({block:'center'});
+    };
+    const controls=node('nav','reader-pager',
+      offset?link(T('上一题','Previous'),path(offset-1),'button'):null,
+      node('span','reading-count',(offset+1)+' / '+total),
+      offset+1<total?link(T('下一题','Next'),path(offset+1),'button'):null);
+    localizedAttr(controls,'aria-label','切换题目','Browse prompts');
+    const copy=copyControl(T('复制题面','Copy prompt'),value,['已复制题面正文。','Prompt text copied.']);
+    const reveal=link(T('退出并查看原段','Exit and reveal answer'),href(['runs',id,'results'],{kind:'paragraphs',offset}));
+    show(ctx,runBack(id),title,node('section','panel desk-reader prompt-reader',
+      node('article','reader-card stack',node('div','row-end',controls,actions(locate,copy)),
+        node('p','muted',T('请补写 [MASK] 处的自然段。「复制题面」只会复制下面的正文。','Write the paragraph at [MASK]. Copy prompt copies only the text below.')),
+        node('div','reading-text',before,gap,after),actions(reveal))));
+  }
   async function resultsPage(ctx,id) {
+    if(ctx.query.get('blind')==='1')return blindPage(ctx,id);
     const run=await get(ctx,runPath(id));
     if(run.status!=='completed') {
       show(ctx,runBack(id),heading(T('审阅成果','Review results')),panel(T('生成完成后，材料将显示在这里。','Your materials will appear here when generation finishes.')));return;
@@ -1675,7 +2034,7 @@
     const [page,notes]=await Promise.all([get(ctx,runPath(id,'/results/'+enc(kind)+'?'+query)),get(ctx,runPath(id,'/annotations'))]);
     const dest=(target,needle,start,state=decision)=>href(['runs',id,'results'],{kind:target,q:needle,offset:String(start),...(state?{decision:state}:{})});
     if(offset>0&&offset>=page.total){navigate(ctx,dest(kind,q,Math.max(0,page.total-1)));return;}
-    const tabs=node('nav','reader-tabs');tabs.setAttribute('aria-label',language.text('材料类型','Material type'));
+    const tabs=node('nav','reader-tabs');localizedAttr(tabs,'aria-label','材料类型','Material type');
     const destinations=new Map(['passages','paragraphs','sentences'].map(k=>[k,projectId]));
     if(cfg.kind==='tasks')kinds.forEach(k=>destinations.set(k,id));
     else if(delivery?.task_status==='completed')destinations.set('tasks',delivery.task_run_id);
@@ -1705,8 +2064,8 @@
       const rec=entry.record, index=base+i, spot=node('small','decision-stamp');
       stamp(spot,byId.get(entry.id));notesSpot.set(entry.id,spot);
       const excerpt=String(rec.text||rec.writing_goal||rec.scene_premise||entry.id).replace(/\s+/g,' ').trim();
-      const title=rec.chapter_title||rec.unit_title||language.text(...kindNames[kind]);
-      const row=link(node('div','',node('div','index-meta',node('strong','',String(index+1)+'. '+title),spot),
+      const title=rec.chapter_title||rec.unit_title||term(kind);
+      const row=link(node('div','',node('div','index-meta',node('strong','',String(index+1)+'. ',title),spot),
         node('p','index-excerpt',excerpt.slice(0,120))),dest(kind,q,index),'index-item');
       if(index===offset)row.setAttribute('aria-current','true');
       rows.append(row);
@@ -1719,23 +2078,30 @@
     const jump=integerInput('item',item?offset+1:1);jump.max=String(page.total||1);
     const jumpForm=node('form','reader-jump',field(T('跳至','Go to'),jump),button(T('前往','Go'),false,'submit'));
     jumpForm.onsubmit=e=>{e.preventDefault();navigate(ctx,dest(kind,q,jump.valueAsNumber-1));};
-    const nav=node('div','reader-pager',prev,node('span','reading-count',(item?offset+1:0)+' / '+page.total),next,page.total>size?jumpForm:null);
+    const nav=node('div','reader-pager',page.total>1?prev:null,
+      node('span','reading-count',(item?offset+1:0)+' / '+page.total),page.total>1?next:null,page.total>size?jumpForm:null);
     const empty=q||decision?T('筛选条件下没有条目。','No items match these filters.'):T('此类型暂无材料。','No items of this type.');
     const saved=n=>{
       if(notesSpot.has(n.item_id))stamp(notesSpot.get(n.item_id),n);
       if(decision && n.decision!==decision && current===ctx)route();
     };
-    const index=node('details','desk-index fold-index',node('summary','pane-heading',T('材料目录','Item list'),node('span','count-label',String(page.total))),form,rows,pager);
-    index.open=window.matchMedia('(min-width: 800px)').matches;
+    const index=node('details','desk-index fold-index',node('summary','pane-heading',T('目录','Contents'),node('span','count-label',(item?offset+1:0)+' / '+page.total)),form,rows,pager);
+    const wide=window.matchMedia('(min-width: 800px)');
+    index.open=wide.matches;
+    wide.addEventListener('change',event=>{index.open=event.matches;},{signal:ctx.controller.signal});
     const article=item?renderItem(ctx,id,kind,item,annotation,cfg.dataset_id,saved):panel(empty);
     const inspector=node('section','desk-reader',nav,article);
     const jumpReview=button(T('标记本条','Mark this item'));
     jumpReview.onclick=()=>article.querySelector('.review-choices button')?.focus();
+    if(item&&kind==='paragraphs'&&delivery?.has_paragraph_questions){
+      const question={kind,blind:'1',sample_id:item.record.sample_id};
+      nav.append(link(T('只看题面','Prompt only'),href(['runs',id,'results'],question),'button'));
+    }
     if(item)nav.append(jumpReview);
-    show(ctx,runBack(projectId),heading(cfg.mode==='pools'?T('浏览候选','Browse candidates'):T('浏览项目材料','Browse project materials')),node('p','muted',
-      cfg.mode==='pools'?T('可用阅读标记和备注比较候选。在项目总览中可以用同一份原文创建正式审核项目。','Use reading marks and notes to compare candidates. Start a reviewed project with this source from the project overview.'):
-        T('阅读标记和备注仅供个人复核，不影响成果包内容。','Personal reading marks and notes do not affect the contents of the project ZIP.')),
-      tabs,node('div','desk-layout',index,inspector));
+    show(ctx,runBack(projectId),heading(cfg.mode==='pools'?T('浏览候选','Browse candidates'):T('核对材料','Check materials')),
+      tabs,node('div','desk-layout',index,inspector),node('p','muted',
+        cfg.mode==='pools'?T('可从项目总览用这份原文创建正式项目。','Start a reviewed project with this source from the project overview.'):
+          T('阅读标记和备注仅供个人复核，不影响成果包内容。','Personal reading marks and notes do not affect the contents of the project ZIP.')));
   }
 
   async function route() {
@@ -1773,15 +2139,17 @@
       else if (name === 'runs' && id && parts.length === 3 && view === 'jobs') await jobsPage(ctx,id);
       else if (name === 'runs' && id && parts.length === 3 && view === 'results') await resultsPage(ctx,id);
       else if (name === 'runs' && id && parts.length === 3 && view === 'tasks') await projectPage(ctx,id);
-      else throw Error(language.text('未知页面。','Unknown page.'));
+      else throw localizedError('未知页面。','Unknown page.');
     } catch (error) {
       if (ctx !== current) return;
       const retry = button(T('重试','Try again'));
       retry.onclick = route;
-      show(ctx,heading(T('无法打开页面','Could not open page')),panel(node('p','error',error.message),
+      show(ctx,heading(T('无法打开页面','Could not open page')),panel(node('p','error',errorText(error)),
         actions(retry,link(T('回到工作台','Back to workspace'),href(['home'])))));
     }
   }
+  localizedAttr(document.querySelector('.appnav'),'aria-label','主导航','Main navigation');
+  localizedAttr(document.getElementById('language'),'aria-label','界面语言','Interface language');
   document.querySelector('.skip').onclick = e => { e.preventDefault(); workspace.focus(); };
   window.addEventListener('hashchange',route);
   refreshLanguage();

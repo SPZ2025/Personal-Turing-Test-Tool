@@ -202,6 +202,40 @@ def _corpus_subdir(config):
     return Path('pools' if mode == 'pools' else '.')
 
 
+def boundary_counts(engine):
+    selection = _json(_inside(engine, 'verification.json')).get('passage_selection') or {}
+    n, k = selection.get('N'), selection.get('K')
+    if type(n) is int and type(k) is int and 0 <= k <= n:
+        return {'boundary_candidates': n, 'boundary_approved': k}
+    return {}
+
+
+def question_file(config, engine):
+    """Only the automatic fiction protocol produces standalone masked questions."""
+    if config.get('kind') != 'corpus' or config.get('genre') != 'fiction':
+        return None
+    protocol = _inside(engine, 'protocol.json')
+    if not protocol.is_file() or 'fiction_sampling' not in _json(protocol):
+        return None
+    return _inside(engine, _corpus_subdir(config) / 'paragraph_questions.jsonl')
+
+
+def paragraph_question(path, offset=0, sample_id=''):
+    # Deliberately never read the answer-bearing paragraph records in this view.
+    result = {'offset': offset, 'total': 0, 'items': []}
+    for index, row in enumerate(_rows(path)):
+        result['total'] += 1
+        matches = row['sample_id'] == sample_id if sample_id else index == offset
+        if matches:
+            masked = row['masked_context']
+            if not isinstance(masked, str) or masked.count('[MASK]') != 1 or result['items']:
+                raise ValueError('Invalid or ambiguous paragraph question')
+            result.update(offset=index, items=[{'masked_context': masked}])
+    if not result['items'] and (sample_id or offset):
+        raise KeyError('Question not found')
+    return result
+
+
 def _task_items(config, engine, kind):
     fiction = config.get('genre') == 'fiction'
     if not fiction and config.get('genre') != 'academic':

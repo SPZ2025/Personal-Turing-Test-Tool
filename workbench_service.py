@@ -16,7 +16,7 @@ from sampling import DENSITY
 from start_workbench import valid_model
 import workbench_engine as engine
 import workbench_delivery as delivery
-from workbench_store import Store
+from workbench_store import Store, boundary_counts, question_file
 
 
 class ApiError(Exception):
@@ -330,16 +330,22 @@ class Workbench:
             raise ApiError(409, 'invalid_project', 'A project must be rooted in a corpus extraction.')
         counts = dict.fromkeys(('passages','paragraphs','sentences','tasks','training_reserve'))
         state = dict(corpus_run_id=pid, corpus_status=parent['status'], task_run_id=None,
-                     task_status=None, stage='corpus', counts=counts)
+                     task_status=None, stage='corpus', counts=counts,
+                     automatic_paragraphs=False, has_paragraph_questions=False)
         try:
+            if parent['status'] == 'completed':
+                questions = question_file(cfg, self.folder(pid)/'engine')
+                state['automatic_paragraphs'] = questions is not None
+                files, counter = ((delivery.POOL_FILES, delivery.preview_counts) if cfg['mode'] == 'pools'
+                                  else (delivery.CORPUS_FILES, delivery.corpus_counts))
+                counts.update(self.cached_delivery_stat(parent, files, counter))
+                state['has_paragraph_questions'] = bool(counts['paragraphs'] and questions and questions.is_file())
             if cfg['mode'] == 'pools':
                 state['stage'] = 'preview'
-                if parent['status'] == 'completed':
-                    counts.update(self.cached_delivery_stat(parent, delivery.POOL_FILES, delivery.preview_counts))
                 return state
             if parent['status'] != 'completed':
                 return state
-            counts.update(self.cached_delivery_stat(parent, delivery.CORPUS_FILES, delivery.corpus_counts))
+            state.update(boundary_counts(self.folder(pid)/'engine'))
             if counts['passages'] == 0:
                 state['stage'], counts['tasks'] = 'ready', 0
                 return state

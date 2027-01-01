@@ -46,6 +46,10 @@ If an existing environment reports `'tokenizers.Tokenizer' object has no attribu
 
 ## Start the workbench
 
+To check your setup, run `.\Start-Workbench.cmd --check` in PowerShell on Windows or `.venv/bin/python -B start_workbench.py --check` on macOS or Linux. The checks cover Python and packages, E5 files and a local port or existing session. Follow the advice under any `[!]` entry. This runs without starting the workbench or running inference.
+
+On Windows add `--copy` to copy a summary that omits private paths, source text and keys. With the Python command you can add `--model-path YOUR_MODEL_DIRECTORY --port 8000` to check a particular setup. If your port is busy, use `workbench.py --port 0` to choose a free one.
+
 The workbench runs on your own computer. On the GitHub repository home page, choose **Code → Download ZIP** and extract the project. On your first run, follow the [setup instructions](#first-time-setup).
 
 On Windows, double-click **Start-Workbench.cmd** in the extracted folder and select your Python environment and local E5 model when prompted. The launcher selects an available port and opens the workbench in your browser. **Use that page to upload texts, run extractions, review results and export them.** If the browser does not open automatically, copy the full address from the launcher window into your browser. Keep the launcher window open while working.
@@ -73,9 +77,13 @@ On your first visit, select any of the four steps on the home page to jump to it
 
 When a group contains several candidates, choose one under **Jump to item** and click **Locate** to go to its heading. Each passage opens in full. Choose **Read surrounding context** to check its boundaries or **Locate in full chapter** to see it in the source. Choose **Back to this item** to finish recording your decision and reason. When the group is complete, choose **Submit this group**.
 
-The progress bar counts items with both a decision and a reason. You can edit either before submission. Choose **Large text** when reading a source chapter, reviewing candidates or browsing results to enlarge the prose. Your browser remembers this preference.
+Use **Go to decision** and **Back to reading** to move between the text and the form. The counter shows completed entries. **Go to submission** takes you to the submit button. Drafts stay in this tab only. The workbench requests a browser warning if you leave with unsent responses or unsaved notes. Some browsers suppress warnings, so look for the submission receipt. **Large text** enlarges the prose. Your browser remembers this preference.
 
-To inspect a sentence, open the materials reader from the project and expand **Locate in full chapter**. Personal flags and reading notes help you return to specific items. The package uses the decisions submitted during review. To explore candidate pools, use **Preview candidates only**. To produce an experiment dataset from these sources, start a reviewed project. [Project ZIP contents](README.en.md#inside-the-project-zip)
+Choose **Candidate preview** to explore the material. You can start a reviewed project from the same source later. In the reader, choose **Locate in full chapter** to check the source. On narrow screens, open **Contents** to search and filter. Reading marks and notes are for your own reference.
+
+New fiction previews and reviewed projects with sampled paragraphs offer **Prompt only**. Choose **Copy prompt** to copy the passage with `[MASK]`. **Share the copied text with the writer.** The local page can reveal the answer, and the full ZIP includes source chapters. [Project ZIP contents](README.en.md#inside-the-project-zip)
+
+Without a model connection, writing tasks open on **Copy packet and import response**. Choose **Copy instructions and materials**, then ask an independent reviewer to return JSON for this step. The example shows only the first entry. Include every ID in the actual response. An error at `results[0].id` refers to the first entry’s ID. Academic tasks also require an independent reviewer identity and the model name.
 
 ## Author quotas and the training reserve
 
@@ -121,6 +129,7 @@ Read `stage` from `GET /runs/{id}/delivery` to decide what to do next.
 | Runs | GET/POST runs, GET runs/{id}, POST runs/{id}/resume |
 | Reviews | GET runs/{id}/jobs, GET …/jobs/{job}, POST …/jobs/{job}/claim, PUT …/jobs/{job}, POST …/jobs/{job}/execute |
 | Results | GET runs/{id}/results/{kind} or …/{kind}/{item_id} |
+| One masked fiction paragraph | `GET /runs/{id}/paragraph-questions?offset=0` or use `?sample_id=…`. Returns `offset`, `total` and an `items` array containing only `masked_context` per entry |
 | Human annotations | GET runs/{id}/annotations, PUT …/annotations/{kind}/{item_id} |
 | Sampling budget and reserve statistics | GET runs/{id}/sampling |
 | Session model | GET, PUT, DELETE model-connection |
@@ -138,7 +147,9 @@ Run states are queued, running, waiting_review, completed, failed and interrupte
 
 ## Optional model service
 
-On the review page, select **Use model**, open the model settings and enter your provider’s address. You can also pass `--endpoint URL --model MODEL_NAME` at startup with an optional `--key-env YOUR_KEY_VARIABLE`. For example, the base URL `https://provider.example/models/v1` expands to `https://provider.example/models/v1/chat/completions`. A full Chat Completions URL can be entered directly.
+Tabs share the service connection. The browser checks the connection version on every execution, including each step in a sequence. A change pauses sending. Confirm the new connection, then run the step again. Scripts can read `destination`, `model` and `version` from `GET /model-connection` and pass that version as `connection_version` in the execute request body. On `409 model_connection_changed`, check the recipient again. Legacy clients that omit the field use the current connection.
+
+On the review page, select **Connect model** (or **Use model** once connected), open the model settings and enter your provider’s address. You can also pass `--endpoint URL --model MODEL_NAME` at startup with an optional `--key-env YOUR_KEY_VARIABLE`. For example, the base URL `https://provider.example/models/v1` expands to `https://provider.example/models/v1/chat/completions`. A full Chat Completions URL can be entered directly.
 
 To save a remote HTTP address in the browser, confirm that the access key and job contents may travel without encryption. REST clients do this by including the JSON boolean `"allow_remote_http": true` in that `PUT /api/v1/model-connection` request. HTTPS and loopback addresses can omit the field. Saving the settings keeps them in memory.
 

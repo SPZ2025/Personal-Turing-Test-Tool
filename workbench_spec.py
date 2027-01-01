@@ -50,6 +50,8 @@ SCHEMAS = {
     'Run':obj({'id':STRING,'status':enum('queued','running','waiting_review','completed','failed','interrupted'),
                'config':{'type':'object'},'error':{'type':['string','null']},'created_at':STRING,'updated_at':STRING},('id','status','config')),
     'Delivery':obj({'corpus_run_id':STRING,'task_run_id':{'type':['string','null']},
+                    'automatic_paragraphs':{'type':'boolean'},'has_paragraph_questions':{'type':'boolean'},
+                    'boundary_candidates':INTEGER,'boundary_approved':INTEGER,
                     'stage':enum('preview','corpus','tasks_needed','tasks','ready'),
                     'counts':obj({k:{'type':['integer','null'],'minimum':0} for k in DELIVERY_KINDS},DELIVERY_KINDS)},
                    ('corpus_run_id','task_run_id','stage','counts')),
@@ -70,7 +72,8 @@ def param(name,where,schema,required=False):
 @lru_cache()
 def specification():
     paths={}
-    def add(method,path,summary,schema,*,body=None,code=200,params=(),media='application/json',produces='application/json',example=None):
+    def add(method,path,summary,schema,*,body=None,code=200,params=(),media='application/json',produces='application/json',example=None,
+            body_required=True):
         path='/api/v1'+path
         parameters=[param(part[1:-1],'path',STRING,True) for part in path.split('/') if part.startswith('{')]
         operation={'operationId':method+'_'+path.replace('/api/v1/','').replace('/','_').replace('{','').replace('}',''),
@@ -81,10 +84,13 @@ def specification():
             content={'schema':body}
             if example is not None:
                 content['example']=example
-            operation['requestBody']={'required':body!=EMPTY,'content':{media:content}}
+            operation['requestBody']={'required':body_required and body!=EMPTY,'content':{media:content}}
         paths.setdefault(path,{})[method]=operation
     add('get','/health','服务状态 / Service configuration',ref('Health'))
-    connection=obj({'configured':BOOL,'service':{'type':['string','null']},'model':{'type':['string','null']}})
+    connection=obj({'configured':BOOL,'service':{'type':['string','null']},'model':{'type':['string','null']},
+                    'destination':{'type':['string','null'],'description':'Service origin, excluding paths and credentials.'},
+                    'version':dict(type='string',description='Opaque snapshot ID. Changes on save, disconnect or restart.')},
+                   ('configured','service','model','destination','version'))
     add('get','/model-connection','本次会话的模型连接 / Current model connection',connection)
     add('put','/model-connection','设置本次会话的模型 / Set session model',connection,
         body=obj({'endpoint':{'type':'string','description':'Chat Completions URL or /v1 base URL'},
@@ -127,7 +133,13 @@ def specification():
             ('unit_id','unit_title','text','source_spans')),params=[param('candidate_id','query',STRING,True)])
     add('post','/runs/{run_id}/jobs/{job_id}/claim','领取限时派单 / Claim a review lease',ref('Lease'),body=ref('Claim'),example={'owner':'reviewer','ttl_seconds':300})
     add('put','/runs/{run_id}/jobs/{job_id}','提交派单结果 / Submit a bound response',ref('Run'),body=ref('ReviewEnvelope'),params=[param('X-Review-Token','header',STRING)])
-    add('post','/runs/{run_id}/jobs/{job_id}/execute','发送给已配置模型 / Execute one job at the configured endpoint',ref('Run'),body=EMPTY)
+    add('post','/runs/{run_id}/jobs/{job_id}/execute','发送给已配置模型 / Execute one job at the configured endpoint',ref('Run'),
+        body=obj({'connection_version':dict(type='string',description=(
+            'Pass version from GET /model-connection to pin the recipient. A mismatch returns 409 model_connection_changed '
+            'without sending the job. Omitting it uses the current connection.'))},strict=True),body_required=False)
+    add('get','/runs/{run_id}/paragraph-questions','只读小说遮盖题面 / Read one masked fiction question',
+        obj({'offset':INTEGER,'total':INTEGER,'items':array(obj({'masked_context':STRING},('masked_context',)))}),
+        params=[param('sample_id','query',STRING),param('offset','query',dict(type='integer',minimum=0))])
     add('get','/runs/{run_id}/results/{kind}','分页检索产物 / Browse output',obj({'total':INTEGER,'items':array(ref('Result'))}),
         params=[param('q','query',STRING),param('decision','query',enum('unmarked','accept','flag','reject')),param('offset','query',dict(type='integer',minimum=0)),param('limit','query',dict(type='integer',minimum=1,maximum=100))])
     add('get','/runs/{run_id}/results/{kind}/{item_id}','单条产物与来源 / Inspect a result',ref('Result'))
