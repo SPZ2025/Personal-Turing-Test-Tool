@@ -66,7 +66,9 @@ When you run the command, open the address printed in the terminal. The example 
 
 A project uses one author’s chapters from a single input dataset. Use the project overview to move from extraction to writing tasks and return to the same project under **My projects** after a break.
 
-On your first visit, select any of the four steps on the home page to jump to its guide. Once you have projects, the home page prioritizes work that needs your attention. Choose **Show excerpt** to check the source, then **Read chapter** to see the full text.
+Choose the book logo at the top left to return to the illustrated home page. Select any workflow step to jump to its guide. The button at the lower right of the illustration pauses or resumes it. The browser remembers your choice and honors your system’s reduced motion setting.
+
+Once you have projects, opening the workbench takes you to the projects that need attention first. Choose **Show excerpt** to check the source, then **Read chapter** to see the full text.
 
 | Project stage | Your action | When to continue |
 |---|---|---|

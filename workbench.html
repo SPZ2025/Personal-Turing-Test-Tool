@@ -3,216 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#15469c">
+  <meta name="theme-color" content="#f8f7f2">
   <link rel="icon" href="/workbench_pixels.svg" type="image/svg+xml">
   <title>Personal Turing Test · 语料工作台</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --paper: #f1f6fc;
-      --white: #fff;
-      --panel: #f3f7fe;
-      --ink: #102a4d;
-      --muted: #495f7a;
-      --line: #b1c5dc;
-      --edge: #d3e0ee;
-      --brand: #174bac;
-      --tint: #e0ecff;
-      --rail: #123667;
-      --rail-text: #f7fbff;
-      --focus: #0064d4;
-      --sans: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      --serif: "Spectral", Georgia, "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
-      --mono: "Cascadia Mono", Consolas, monospace;
-      --mint: #7ff4ce;
-      --orange: #ffa460;
-      --max: 82rem;
-      --gut: clamp(1rem,5vw,5.5rem);
-    }
-    *,*::before,*::after{box-sizing:border-box}html{scroll-padding-top:1rem}
-    body{margin:0;color:var(--ink);background:var(--paper);font:1rem/1.55 var(--sans);-webkit-font-smoothing:antialiased}
-    :is(h1,h2,h3,h4,p,pre,blockquote){margin:0;overflow-wrap:anywhere}h1,h2,h3{line-height:1.3}
-    h1 {font:750 clamp(1.75rem,2.6vw,2.45rem)/1.23 var(--sans);letter-spacing:-.034em}
-    :lang(zh) h1 {font-weight:650;letter-spacing:.005em}
-    h2 {font-size:1.36rem} h3 {font-size:1.06rem}
-    a{color:var(--brand);text-underline-offset:.23em}button,input,select,textarea{font:inherit;color:inherit}
-    button,.button,input,select,textarea {max-width:100%;min-width:0;border:1px solid #849fbd;border-radius:.45rem;background:var(--white)}
-    button,.button {display:inline-flex;gap:.4rem;align-items:center;justify-content:center;min-height:2.75rem;padding:.5rem .93rem;font-weight:600;font-size:.94rem;text-align:center;text-decoration:none;cursor:pointer;color:var(--ink)}
-    button:disabled{opacity:.48;cursor:default}button:hover:enabled,.button:hover{background:#e8f3ff;border-color:#457aba}
-    button.primary,.button.primary{background:var(--brand);color:white;border-color:var(--brand)}button.primary:enabled:hover,.button.primary:hover{background:#13377d;border-color:#13377d}
-    input,select,textarea{min-height:2.5rem;padding:.45rem .65rem}textarea{resize:vertical}.field textarea{font-family:var(--sans);line-height:1.65}
-    select{appearance:none;padding-right:2rem;background-image:linear-gradient(45deg,transparent 50%,#375275 50%),linear-gradient(135deg,#375275 50%,transparent 50%);background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%;background-size:5px 5px;background-repeat:no-repeat}
-    :is(input[type=checkbox],input[type=radio]){accent-color:var(--brand);min-height:0;width:1.05rem;height:1.05rem;flex:none}
-    .field{display:grid;gap:.34rem;font-size:.9rem;font-weight:600;min-width:0}.field>input,.field>select,.field>textarea{width:100%;font-size:1rem;font-weight:400}
-    .fields,.columns,.choice-grid,.choice-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:1rem;align-items:start}
-    fieldset{min-width:0;margin:0;padding:.8rem 1rem 1rem;border:1px solid var(--line);border-radius:.4rem}legend{padding:0 .35rem;font-weight:620}
-    .check,.choice-card{display:flex;align-items:baseline;gap:.6rem}.choice-card{background:#fff;padding:.8rem;border:1px solid var(--line);border-radius:.35rem;cursor:pointer}
-    .choice-card small,.choice-card strong {display:block}
-    .choice-card {align-self:stretch;align-items:flex-start;padding:.9rem 1rem}
-    .choice-card input {margin-top:.27rem}
-    .choice-card:has(input:checked) {border-color:var(--rail);background:#eaf3ff;box-shadow:inset 0 0 0 1px var(--rail)}
-    .choice-card input:checked {accent-color:var(--rail)}
-    :focus-visible {outline:3px solid var(--focus);outline-offset:3px}
-    h1:focus:not(:focus-visible),#workspace:focus:not(:focus-visible) {outline:none}
-    .skip{position:fixed;z-index:9;top:-6rem;left:.8rem;background:white;padding:.6rem}.skip:focus{top:.4rem}[hidden],.notice:empty{display:none!important}
-    .canvas,main {min-width:0}
-    .topline,.actions,.row,.row-end,.section-head,.reader-item-heading,.pane-heading{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem}.topline,.row,.section-head,.reader-item-heading,.pane-heading{justify-content:space-between}
-    .topline {margin-bottom:1.25rem;padding-bottom:.85rem;border-bottom:1px solid var(--line)}
-    .back {display:inline-block;margin-bottom:.5rem;font-size:.88rem;color:var(--muted)}
-    .stack {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}.stack.small {gap:.5rem}
-    small,.muted,.reading-count{color:var(--muted)}small,.reading-count{font-size:.846rem}.reading-count,.count-label,.count-cell{font-variant-numeric:tabular-nums}
-    .panel,.list,.recent-list {min-width:0;border:1px solid var(--line);border-radius:.65rem;background:white}
-    .panel{padding:clamp(.9rem,2vw,1.42rem)}.panel .panel{background:var(--panel)}
-    .row,.recent-row{padding:.75rem .95rem;overflow-wrap:anywhere}.row+.row,.recent-row+.recent-row{border-top:1px solid var(--edge)}
-    .recent-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:.85rem;align-items:center}.recent-row a:not(.button){color:var(--ink);text-decoration:none}.recent-row p{font-size:.85rem}
-    .status,.decision-stamp{display:inline-block;white-space:nowrap;border-radius:.24rem;padding:.12rem .43rem;font-size:.81rem;font-weight:570;background:#edece7;color:#54564c}
-    .status[data-state=completed],.decision-stamp[data-decision=accept]{background:#e7efe6;color:#385e3d}.status[data-state=waiting_review],.decision-stamp[data-decision=flag]{background:#f9eed5;color:#80581d}
-    .status[data-state=running],.status[data-state=queued]{background:#e5edf0;color:#305262}.status[data-state=failed],.status[data-state=interrupted],.decision-stamp[data-decision=reject]{background:#f5e4e0;color:#833c35}
-    .notice{font-size:.9rem}.error,.ok{padding:.5rem .68rem;border-radius:.3rem;overflow-wrap:anywhere}.error{background:#fbece9;color:#812f29}.ok{background:#e7f0e6;color:#28542f}
-    details{min-width:0;border-top:1px solid var(--edge)}summary{min-height:2.45rem;align-content:center;cursor:pointer;color:#2f4d70}.source,.copybox,pre,.import-preview,.reading-text,.excerpt{white-space:pre-wrap;overflow-wrap:anywhere}
-    .reading-text,.excerpt,.source,.import-preview{font:1.08rem/1.9 var(--serif);color:#1b2d48}.reader-context,.import-preview,.source{padding:.85rem 1rem;background:#f3f7fe;border-left:2px solid #83aad4}
-    .mono,code,.copybox{font-family:Consolas,monospace;font-size:.86rem}.copybox,.import-preview{max-height:25rem;overflow:auto}
-    .reader-mark,mark {background:#f2d890;color:#2b3126;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-    .reading-label {font-size:.88rem;font-weight:700;color:#244a77;margin-bottom:.45rem}
-    .reader-card .reading-text,.library-chapter .reading-text {max-inline-size:76ch}
-    .reader-context {border-inline-start:3px solid #6f96cb;background:#f1f6fd;border-radius:0 .4rem .4rem 0}
-    .review-sheet{background:#f7faff;padding:.85rem;border:1px solid var(--edge);border-radius:.35rem}.review-choices button[aria-pressed=true]{background:#e2eee2;color:#26472a;border-color:#8fa88f}.review-choices button:nth-child(2)[aria-pressed=true]{background:#f6edd5;color:#714b13;border-color:#b89e69}.review-choices button:nth-child(3)[aria-pressed=true]{background:#f5e3df;color:#79362f;border-color:#c4968e}
-    .review-sheet .row-end{justify-content:space-between}dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem 1rem}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
-    .stats-grid{display:flex;flex-wrap:wrap;gap:.75rem}.stat{background:white;border:1px solid var(--line);border-radius:.35rem;padding:.6rem 1rem;text-decoration:none;min-width:7.2rem}.stat>div{display:grid}.stat strong{font-size:1.4rem}
-    .workflow-strip{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1.4rem;padding:0 0 .7rem;margin:0 0 1.1rem;list-style:none;border-bottom:1px solid var(--line);color:#6d7066}
-    .workflow-strip li{display:inline-flex;align-items:center;gap:.4rem;font-size:.86rem}.workflow-strip li[aria-current]{font-weight:680;color:var(--brand)}
-    .step-number,.guide-number{display:grid;place-items:center;border-radius:50%;border:1px solid #cbcec1;width:1.43rem;height:1.43rem;font-variant-numeric:tabular-nums}
-    [aria-current]>.step-number{color:white;background:var(--brand);border-color:var(--brand)}
-    .guide-list {padding:1.25rem clamp(1rem,3vw,2.5rem);background:white;border:1px solid var(--line);border-radius:.65rem}
-    .guide-row {display:grid;grid-template-columns:2.3rem minmax(0,1fr);gap:.8rem;padding:1.35rem 0}
-    .guide-row+.guide-row {border-top:1px solid var(--edge)}
-    .guide-number {width:2rem;height:2rem;color:var(--rail);background:#eaf1ff;border-color:#b4caec}
-    .guide-row p {max-width:80ch;margin-top:.35rem;color:var(--muted)}
-    .empty-library {
-      position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:center;justify-items:start;gap:1rem;
-      min-height:clamp(20rem,34vw,29rem);padding:clamp(1.5rem,3vw,3rem);padding-right:calc(41% + 2rem);
-      background:white;border:1px solid var(--line);border-radius:.75rem;
-    }
-    .empty-library::after {content:"";position:absolute;inset:0 0 0 59%;z-index:-1;background:url("/pixel-studio.png") center/88% auto no-repeat #194ea7}
-    .empty-library h2 {max-width:18ch;font:700 clamp(1.55rem,2.5vw,2.55rem)/1.2 var(--sans);letter-spacing:-.025em}
-    .empty-library>p {color:var(--muted);max-width:42ch}
-    .empty-library>.book-icon {display:none}
-    .empty-library .workflow-strip {margin:.5rem 0 0;width:100%;gap:0}
-    .empty-library .workflow-strip li {font-size:.82rem}
-    .collection-layout,.desk-layout {display:grid;align-items:start;border:1px solid var(--line);border-radius:.65rem;background:white;min-width:0;box-shadow:0 3px 12px #273d2d08}
-    .collection-item:focus-visible,.index-item:focus-visible {outline-offset:-3px}
-    .collection-detail,.desk-reader,.library-chapter {border-start-end-radius:inherit;border-end-end-radius:inherit}
-    .collection-layout{grid-template-columns:minmax(0,1.55fr) minmax(15.5rem,.9fr)}.desk-layout{grid-template-columns:minmax(13rem,.82fr) minmax(0,1.9fr)}
-    .collection-list,.desk-index{min-width:0}.collection-detail,.library-chapter,.desk-reader{min-width:0;border-left:1px solid var(--line);align-self:stretch}
-    .collection-detail{padding:1.2rem;background:#f5f9ff}.collection-detail>.actions{margin-block:.85rem 1rem}
-    .cover-label{max-width:24ch;font-size:1.35rem;font-weight:550;overflow-wrap:anywhere}.cover-author{font-size:.83rem}
-    .library-summary{margin-top:1rem}.library-guide{display:inline-block;margin-top:1rem;font-size:.9rem}.section-title{border-top:1px solid var(--line);padding-top:1rem;font-size:.95rem}
-    .related-link{display:block;text-decoration:none;color:var(--ink)}.related-row{display:flex;align-items:center;justify-content:space-between;padding:.55rem 0;gap:.55rem;border-bottom:1px solid var(--edge)}.related-row small,.row-copy small,.index-item small{display:block}
-    .pane-heading{padding:.9rem 1rem;border-bottom:1px solid var(--line);min-height:3rem;color:var(--ink);font-size:1.02rem;font-weight:650}.pane-heading h2{font-size:1.08rem}
-    .count-label{background:#e4effd;border-radius:.25rem;padding:.05rem .42rem;color:#28476e;font-size:.83rem}
-    .collection-search,.index-tools{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.4rem .65rem;padding:.7rem 1rem;border-bottom:1px solid var(--edge)}
-    .collection-search .field,.index-tools .field{flex:1 1 8rem}.collection-head{display:flex;justify-content:space-between;background:#edf5ff;color:var(--muted);font-size:.83rem;padding:.35rem 1rem;border-bottom:1px solid var(--line)}
-    .collection-item,.index-item{display:block;text-decoration:none;color:var(--ink);border-bottom:1px solid var(--edge)}.collection-item:hover,.index-item:hover,.related-link:hover{background:#f3f8ff}
-    :is(.collection-item,.index-item)[aria-current]{background:#e3f0ff;box-shadow:inset 3px 0 var(--brand)}
-    .collection-cells{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem;align-items:center;padding:.78rem 1rem}.row-copy strong,.index-meta strong{overflow-wrap:anywhere}
-    .empty-index,.next-hint{color:var(--muted);padding:.7rem .85rem;font-size:.93rem}.related-row,.count-cell{font-size:.9rem}
-    .breadcrumbs{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;color:var(--muted);font-size:.85rem;margin-bottom:.4rem}.breadcrumbs .back{margin:0}.breadcrumbs a+a:before{content:"/";margin-right:.5rem;color:#787d71}
-    .reader-tabs {display:flex;flex-wrap:wrap;gap:.2rem;margin:1rem 0;padding:.22rem;background:#e6effb;border-radius:.45rem;width:fit-content;max-width:100%}
-    .reader-tabs .button {min-height:2.45rem;border:1px solid transparent;border-radius:.33rem;background:transparent;color:#244568}
-    .reader-tabs .button[aria-current] {background:var(--white);border-color:#92b4db;color:var(--ink);box-shadow:0 1px 2px #1f37271a}
-    .desk-index{border:0;position:sticky;top:.35rem}.fold-index>summary{cursor:pointer;display:flex;margin:0}.fold-index>summary:before{content:"▸";font-size:.8rem;color:var(--muted)}.fold-index[open]>summary:before{content:"▾"}.fold-index>summary>span:first-of-type{margin-right:auto}
-    .desk-index>.actions{padding:.4rem .75rem}.item-index{max-height:max(15rem,51vh);overflow:auto;overscroll-behavior:contain}
-    .index-item{padding:.65rem .85rem}.index-meta{display:flex;gap:.35rem;align-items:start;justify-content:space-between}.index-meta strong{font-size:.91rem;line-height:1.45}
-    .index-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#50657f;font-size:.87rem;line-height:1.45;margin-top:.2rem}
-    .decision-stamp{flex:none;font-size:.76rem}.export-actions{display:grid;gap:.2rem;justify-items:end}
-    .library-chapter,.desk-reader{padding:clamp(.9rem,2.1vw,1.65rem)}.library-chapter .reading-text{margin-top:1rem}.desk-reader>.reader-card{padding:0;border:0;box-shadow:none}
-    .reader-item-heading{border-bottom:1px solid var(--edge);padding-bottom:.65rem}.reader-item-heading h2,.library-chapter h2{font-family:var(--serif);font-size:1.52rem}
-    .reader-pager,.reader-jump{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}.reader-pager{margin-bottom:1rem}.reader-jump .field{display:flex;align-items:center;gap:.3rem}.reader-jump input{width:4.4rem}.reader-pager button{min-height:2.25rem;font-size:.84rem}
-    .file-drop-zone {position:relative;padding:1rem 1.25rem;border:1px dashed #8b9c89;border-radius:.55rem;background:#f7f9f3}
-    .file-drop-zone[data-dragging="true"] {background:#e4f1e4;border-color:#2c6556;box-shadow:inset 0 0 0 2px #2c6556}
-    .file-preview-count {font-size:.94rem;font-weight:650}
-    input[type=file] {border:0;background:transparent;padding:.25rem 0;white-space:normal}
-    input[type=file]::file-selector-button {font:inherit;padding:.45rem .75rem;background:white;color:var(--rail);border:1px solid #97a794;border-radius:.35rem;margin-inline-end:.75rem;cursor:pointer}
-    :is(.field input,.field select,.field textarea):focus {border-color:var(--focus)}
-    @media (min-width:1400px) {
-      .desk-layout {grid-template-columns:minmax(17.5rem,.7fr) minmax(0,2fr)}
-    }
-    @media (max-width:1050px) {
-      .desk-layout {grid-template-columns:minmax(12.5rem,.8fr) minmax(0,1.65fr)}
-      .empty-library {padding-inline-end:calc(36% + 1.4rem)}
-      .empty-library::after {inset-inline-start:64%}
-    }
-    @media (max-width:799px) {
-      .collection-layout,.desk-layout {grid-template-columns:minmax(0,1fr)}
-      .collection-detail,.desk-reader,.library-chapter {border-left:0;border-top:1px solid var(--line)}
-      .desk-index {position:static}
-      .library-cover {min-height:7rem}
-      .export-actions {justify-items:start}
-      .collection-table {max-height:19rem;overflow:auto}
-      .item-index {max-height:16rem}
-    }
-    @media (max-width:570px) {
-      .empty-library {min-height:auto;padding:1.15rem}
-      .empty-library::after {position:static;order:5;width:calc(100% + 2.3rem);height:clamp(6.8rem,24vw,9rem);margin:.1rem -1.15rem -1.15rem;background-position:50% 53%}
-      .collection-detail,.desk-reader,.library-chapter {padding:.85rem}
-      .recent-row {grid-template-columns:minmax(0,1fr) auto}
-      .recent-row .book-icon {display:none}
-      .recent-row>.button {grid-column:1/-1;justify-self:start}
-      .fields,.columns,.choice-set {grid-template-columns:1fr}
-      .workflow-strip {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:.25rem}
-      .workflow-strip li {flex-direction:column;gap:.28rem;font-size:.8rem;text-align:center;line-height:1.35}
-      .collection-search,.index-tools {padding:.6rem .7rem}
-      .reader-item-heading h2 {font-size:1.35rem}
-      .guide-list {padding:.6rem .8rem}
-      .guide-row {grid-template-columns:1.9rem minmax(0,1fr);gap:.5rem}
-      .guide-number {width:1.75rem;height:1.75rem}
-      .reader-pager {gap:.3rem}
-      dl {grid-template-columns:1fr;gap:0}
-      dd+dt {margin-top:.3rem}
-    }
-    @media (prefers-reduced-motion:no-preference) {
-      :is(button,.button,.navlink,.choice-card,.file-drop-zone) {transition:background-color .15s,border-color .15s,box-shadow .15s}
-      .empty-library,.library-cover {animation:reveal-cover .24s ease-out both}
-      @keyframes reveal-cover {from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
-    }
-    @media (forced-colors:active) {
-      :is(.navlink,.reader-tabs .button)[aria-current],.choice-card:has(input:checked) {outline:2px solid Highlight;outline-offset:-3px}
-      .reader-mark,mark {border-block-end:2px solid Highlight}
-    }
-    .budget-table{width:100%;border-collapse:collapse;text-align:start;font-variant-numeric:tabular-nums}
-    .budget-table th,.budget-table td{padding:.5rem .7rem;text-align:start;border-bottom:1px solid var(--line,#dadbd5)}
-    .budget-table thead{background:#e9f1fd}.budget-facts{margin:0;max-width:40rem}
-    @media (max-width:570px) {
-      .budget-table {font-size:.88rem}
-      .budget-table th,.budget-table td {padding:.5rem .25rem;overflow-wrap:anywhere}
-      .budget-table :is(th,td):not(:first-child) {text-align:end}
-    }
-    .method-steps{padding-inline-start:1.5rem;margin:.25rem 0}.method-steps li{padding-inline-start:.35rem;margin:.5rem 0}
-    .project-list {overflow:hidden;background:var(--white);border:1px solid var(--line);border-radius:.65rem;margin-block:1rem}
-    .project-list>p {padding:1rem}
-    .project-link {display:block;text-decoration:none;color:inherit}
-    .project-link+.project-link {border-top:1px solid var(--edge)}
-    .project-link:hover,.package-grid a:hover {background:#e9f4ff}
-    .project-entry {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:1.5rem;padding:1rem 1.2rem}
-    .project-entry strong,.project-entry small {display:block;overflow-wrap:anywhere}
-    .project-open {font-size:.88rem;color:var(--brand);text-decoration:underline;text-underline-offset:.22em}
-    .project-meta {margin:-.6rem 0 1rem;color:var(--muted)}
-    .project-state {border-inline-start:4px solid var(--rail)}
-    .package-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:.65rem}
-    .package-item {padding:.85rem .95rem;min-width:0;border:1px solid var(--edge);border-radius:.45rem;background:var(--panel);color:var(--muted)}
-    .package-grid a {color:var(--rail);text-decoration:none;border-color:#87acd5}
-    .package-grid a .package-label {text-decoration:underline;text-underline-offset:.22em}
-    .package-entry {display:grid;gap:.3rem;overflow-wrap:anywhere;font-size:.88rem}
-    .package-count {font:600 1.65rem/1.15 var(--serif);font-variant-numeric:tabular-nums}
-    #workspace[data-view="project"]>.panel,#workspace[data-view="project"]>details {margin-block-end:1rem}
-    @media (max-width:640px) {
-      .project-entry {grid-template-columns:minmax(0,1fr) auto;gap:.35rem .6rem;padding:.8rem}
-      .project-entry>div {grid-column:1/-1}
-      .project-open {justify-self:end}
-    }
-  </style>
-  <link rel="stylesheet" href="/workbench_review.css">
+  <link rel="stylesheet" href="/workbench.css">
   <link rel="stylesheet" href="/workbench_projects.css">
+  <link rel="stylesheet" href="/workbench_review.css">
+  <link rel="stylesheet" href="/workbench_studio.css">
   <script src="/ui_language.js" defer></script>
   <script src="/workbench_ui.js" defer></script>
 </head>
@@ -221,7 +18,7 @@
   <div class="app">
     <header class="site-header">
       <div class="masthead">
-        <a class="brand" href="#/projects">
+        <a class="brand" href="#/studio">
           <svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#terminal"/></svg>
           <span>Personal Turing Test</span>
         </a>
@@ -256,10 +53,224 @@
       <main id="workspace" tabindex="-1"></main>
     </div>
     <footer class="site-footer">
-      <span class="signature"><i aria-hidden="true"></i> PERSONAL TURING TEST</span>
+      <span class="signature"><svg class="pixel" aria-hidden="true"><use href="/workbench_pixels.svg#terminal"/></svg>Personal Turing Test</span>
       <a href="/docs"><span data-zh="API 调试台" data-en="API explorer">API 调试台</span> ↗</a>
     </footer>
   </div>
+  <template id="studio-press">
+    <svg class="press" viewBox="0 0 740 492" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"
+         fill="none" stroke="#242928" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <defs>
+        <clipPath id="letter-trace"><rect class="trace" x="234" y="129" width="132" height="13"/></clipPath>
+        <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r=".95" fill="#232923" stroke="none"/>
+        </pattern>
+        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse">
+          <path d="M-2 2 2-2 M0 6 6 0 M4 8 8 4" stroke-width="1.2"/>
+        </pattern>
+        <pattern id="sun-grain" width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="1" fill="#e69f45" stroke="none"/>
+        </pattern>
+        <g id="glint" stroke="none"><path fill="currentColor" d="M0-18Q1-1 14 0 1 1 0 18-1 1-14 0-1-1 0-18"/></g>
+        <g id="keycap">
+          <rect width="24" height="16" y="2.5" rx="7.8" fill="#a8ad9c" stroke-width="1.6"/>
+          <rect width="24" height="15" rx="7.3" fill="currentColor" stroke-width="1.6"/>
+          <path d="M3.6 5.5q1-2.5 4-2.5" stroke="#fff" opacity=".74" stroke-width="1.4"/>
+        </g>
+        <g id="paw">
+          <path fill="#232826" d="M0 0q-5 10-3 21c.5 8 7 12 15 11 8 0 13-3 14-11l-1-20"/>
+          <path stroke="#fdf5db" stroke-width="1.6" d="M5 27q-2-4 0-7m7 9q-2-4 0-7m7 5q-1-4 0-6"/>
+        </g>
+      </defs>
+      <!-- Ink and halftone printed off register. -->
+      <circle cx="367" cy="224" r="192" fill="#f5d99b" stroke="none"/>
+      <path fill="url(#sun-grain)" stroke="none" opacity=".75" d="M454 43a192 192 0 0 1 98 207L359 380Q492 223 454 43"/>
+      <path fill="url(#dots)" opacity=".32" stroke="none" d="M165 351A196 196 0 0 1 259 59q-100 113-29 281z"/>
+      <path fill="#e9e3d4" stroke="none" d="M28 423q55-13 110-14l120-20 320-2 121 10q32 5 2 11l-98 13-105 2 18 8-321 26-74-13-83-7q-31-4-10-14"/>
+      <g stroke-width="2">
+        <path d="M21 430h46m8 0h62m-47 9h38m417-25h88m11 0h19m-79-81h119m8 0h6"/>
+        <path fill="url(#hatch)" stroke="none" d="M45 426l144-18 304-17 208 10-72 9-172 3-264 33-77-13z"/>
+      </g>
+      <g class="sparkles">
+        <use href="#glint" transform="translate(121 89) scale(1.06)" color="#222725"/>
+        <use href="#glint" transform="translate(145 72) scale(.55)" color="#e65b32"/>
+        <use href="#glint" transform="translate(55 226) scale(.74)" color="#d54b2c"/>
+        <use href="#glint" transform="translate(697 255) scale(.91)" color="#292c26"/>
+        <use href="#glint" transform="translate(681 276) scale(.5)" color="#e65b32"/>
+      </g>
+      <g stroke="#252b29" stroke-width="2.4">
+        <path d="M55 136l10 9m-22 7 14 4m18-32 4 11M175 48l8 11m-22 2 11 7"/>
+        <path d="M676 129l13-9m-7 19 16-4"/>
+      </g>
+      <!-- A folded page traces a loop through the margin. -->
+      <path class="flight-path" stroke-width="2.1" stroke-dasharray="4 8" d="M429 127q107-27 80-68c-17-26-43 13-7 25 28 9 74-6 101-26"/>
+      <g class="airmail">
+        <path d="M564 51l107-30-55 72-9-25-22 8 8-13z" fill="#fff9e9"/>
+        <path d="M671 21l-78 42-8 13 25-15z" fill="#929d8e"/>
+        <path d="M585 76l24-14 7 31z" fill="#e5d8b7"/>
+        <path d="M671 21l-62 41 7 31z" fill="#fffdf3"/>
+        <path d="M616 63l25-18" stroke-width="1.45"/>
+      </g>
+      <!-- The book pile. -->
+      <g transform="rotate(-3 584 350)">
+        <path fill="#252c28" d="M455 364l34-12 181-5 20 46-152 14-78-8z"/>
+        <path d="M469 351l185-4 24 6q-9 16 1 38l-23 6-188 1q-23-21 1-47" fill="#f9e7b9"/>
+        <path d="M514 352q-13 17-1 42m12-33h140m-111 7 117-1m-133 16 127-2" stroke-width="1.5" stroke="#b59662"/>
+        <path d="M680 350l-155-2q-15 0-15 24t14 24l158-3" stroke="#242928" stroke-width="10"/>
+        <path d="M680 350l-155-2q-15 0-15 24t14 24l158-3" stroke="#e05c39" stroke-width="5.5"/>
+        <path d="M471 347l52-1q-19 22-3 53l-48 1q-26-21-1-53" fill="#dc5234"/>
+        <path d="M500 348q-15 21-1 49m-6-49q-15 20-1 48" stroke="#f8d293" stroke-width="3"/>
+        <path d="M563 358l26-1 2 32-13-9-13 11z" fill="#245d56" stroke-width="2.15"/>
+      </g>
+      <g transform="rotate(1 560 327)">
+        <path fill="#235a51" d="M449 297l217 2q21-1 21 26 1 24-18 24l-222-2q-19-24 2-50"/>
+        <path fill="#328573" d="M456 298l207 2q15 0 16 13l-226 2z" stroke="none"/>
+        <path fill="url(#dots)" d="M481 335l200-2q-2 16-20 15H477z" stroke="none" opacity=".45"/>
+        <path d="M510 304l148 1q13 1 13 13m-163 23 150 1" stroke="#f4cc80" stroke-width="1.8"/>
+        <path d="M507 299q-10 22-1 48m15-47q-9 22-1 46m133-45q11 20 1 46m-8-46q10 21 0 45" stroke="#f6c56b" stroke-width="3"/>
+        <path d="M552 323h22m22 0h22m-33-8 6 8-6 8-6-8z" stroke="#f6d191" stroke-width="1.9"/>
+        <path d="M685 321l8 2-1 19-15 6" fill="#ede2c2"/>
+      </g>
+      <g transform="rotate(-4 565 277)">
+        <path d="M441 257l212-1-6 46-203-2" fill="#f9ecca"/>
+        <path d="M503 268l138-2m-104 7 98-1m-126 7 120-1m-106 13 112 1" stroke="#b18c60" stroke-width="1.25"/>
+        <path fill="#f1b74f" d="M661 262l-140-1q-13 14-3 36h138q7 0 5 7l-187-1-12-50 190-1q10 1 9 10z"/>
+        <path d="M516 255q-16 15-5 47m-9-46q-16 14-5 44" stroke-width="2"/>
+        <path fill="#da4f2f" d="M617 269h9v47l-5-5-4 5z" stroke-width="1.7"/>
+      </g>
+      <!-- The studio cat, paws over the edge of the top book. -->
+      <g transform="translate(29 0) rotate(-4 565 277)">
+        <path class="tail" stroke="#242926" stroke-width="21" d="M608 225c57 4 89-22 71-55-14-23-42 1-25 14"/>
+        <path d="M494 244q-9-73 60-88c70-18 99 24 97 68q0 34-37 34l-98-2z" fill="#242926"/>
+        <path d="M615 179q29 9 28 43m-56 32q-9-17 2-32m41 28q11-7 7-19" stroke="#565a50" stroke-width="2.4"/>
+        <path d="M488 234q20 9 77 0l8 20-76 3z" fill="#232826" stroke="none"/>
+        <path d="M498 194q45 29 84-8l-3 14q-37 32-79 8z" fill="#e85935"/>
+        <circle cx="539" cy="218" r="9" fill="#f4b94b" stroke-width="2.1"/>
+        <path d="M539 221v5" stroke-width="2.2"/>
+        <g class="cat-head" transform="rotate(-7 526 167)">
+          <path d="M470 164q-5-23-.5-57 19 8 33 22 19-6 44-2 16-17 33-24 4 27 1 53c7 28-11 50-52 51q-61 4-59-43z" fill="#212724"/>
+          <path fill="#e5835d" stroke="none" d="M477 118l17 14-15 6zm79 12 17-14-.8 20z"/>
+          <path d="M477 143l7-2m83-3 6 2m-64-6 2 6m9-8 2 7m10-7 1 6" stroke="#67685a" stroke-width="2.3"/>
+          <g class="eyes" fill="#f9df94" stroke="none">
+            <ellipse cx="498" cy="162" rx="12.8" ry="15"/>
+            <ellipse cx="544" cy="160" rx="12.8" ry="15"/>
+            <g fill="#1a2320"><ellipse cx="494" cy="164" rx="6.5" ry="10.9"/><ellipse cx="540" cy="162" rx="6.5" ry="10.9"/></g>
+            <g fill="#ffffed"><circle cx="497" cy="159" r="2.8"/><circle cx="543" cy="157" r="2.8"/></g>
+          </g>
+          <path fill="#f0a17b" stroke="none" d="M515 175q6-3 12-.5l-6 6z"/>
+          <path d="M521 180v2q-2.5 6-9 2m9-2q4 6 9 1" stroke-width="1.9" stroke="#f8e7cd"/>
+          <path d="M480 171l-31-7m31 13-35-1m36 7-25 5m103-20 39-11m-39 18 42-4m-42 10 30 5" stroke-width="2.2"/>
+          <path d="M482 173l9 2m-9 6 11-1m62-7 11-3m-10 9 10 1" stroke-width="1.65" stroke="#e6dcc7"/>
+        </g>
+        <use href="#paw" transform="translate(517 240) rotate(11) scale(1.05)"/>
+        <use href="#paw" transform="translate(565 237) rotate(-4) scale(1.13)"/>
+      </g>
+      <!-- The carriage, paper and return lever are independent of the body. -->
+      <g transform="rotate(-3 321 310)">
+        <g class="carriage">
+          <path fill="#262c29" d="M167 194l2-40 33-5 5 43m207-12 2-29 22-1 4 42"/>
+          <g class="paper-feed">
+            <path fill="#fbf2d6" d="M225 209l-12-129 25-39 180 5q-3 46 11 163z"/>
+            <path fill="#fffdf3" d="M213 212q-3-97-23-165 98 3 215-7 8 47 12 166z"/>
+            <path fill="url(#dots)" stroke="none" opacity=".38" d="M192 49q21 56 22 134l15 2-20-129z"/>
+            <path d="M401 48l2 21m-198-6 2 12" stroke="#d0c3a8" stroke-width="1.7"/>
+            <path d="M234 86q-7-13 4-24h5q-8 10-3 13l5-1 1 11zm17-1q-6-13 5-23h5q-8 10-3 13l5-1 1 10z" stroke="none" fill="#dc502f"/>
+            <g stroke-width="3.6" stroke="#43443b">
+              <path d="M276 79l34-1m7 0 33-1m9 0 17-.5M234 98l37-.5m9-.5 79-2M236 111l64-2m9 0 39-1m7 0 28-1M238 124l22-.6m8-.4 43-1m9 0 51-1.6"/>
+              <path clip-path="url(#letter-trace)" d="M239 137l32-.6m10 0 21-1m8 0 18-.6m8 0 26-.8"/>
+            </g>
+            <path stroke="#dc502f" stroke-width="2.5" d="M318 128q25-3 53-3"/>
+            <path d="M252 156l17 1m81-2h24m14-54v-5" stroke="#d5c4a0" stroke-width="1.7"/>
+          </g>
+          <path d="M125 182h361v9H125z" fill="#b8b9a9"/>
+          <rect x="150" y="169" width="302" height="36" rx="8" fill="#212825"/>
+          <rect x="115" y="169" width="24" height="32" rx="7" fill="#252a27"/>
+          <rect x="469" y="168" width="22" height="33" rx="6" fill="#292e2b"/>
+          <path d="M121 175v16m6-16v13m349-13v16m6-16v13" stroke="#747769" stroke-width="2.2"/>
+          <g class="lever">
+            <path fill="#bcbfb3" d="M169 186l-35-35-22-3 1-8 28 4 34 34z"/>
+            <path fill="#222925" d="M82 130l35 6q7 8 0 15l-37-5q-7-10 2-16z"/>
+            <path d="M85 135l19 3" stroke="#8e9083" stroke-width="2"/>
+          </g>
+          <path fill="#d0d1be" d="M177 185v-25l11-2 2 27m234-2 1-26h10l2 26"/>
+          <path fill="#fffbed" d="M188 161l237-3v8l-237 3z"/>
+          <path stroke="#444a42" stroke-width="2.6" stroke-dasharray="1 6" d="M198 164l217-2"/>
+          <g fill="#252925"><rect x="220" y="154" width="16" height="20" rx="4"/><rect x="377" y="151" width="16" height="20" rx="4"/></g>
+        </g>
+        <path fill="#212825" d="M146 203l9-10h301l8 12 42 177-2 41q0 12-11 12H136q-13-1-12-18l-1-38z"/>
+        <path fill="#212825" d="M141 424h46v19h-44zm296 3h47v16h-46z"/>
+        <path fill="#bd3f24" d="M148 204q0-11 16-11h274q21 0 25 13l42 164q5 15 4 24v17q-1 14-16 16H137q-15 0-15-12v-34z"/>
+        <path fill="#ed6039" d="M151 201q3-7 16-7h270q17 0 21 14l47 171q6 21-13 23H132q-15 0-13-16z"/>
+        <path fill="url(#dots)" d="M435 205l19 1 48 179q0 14-20 14l-12-58z" opacity=".45" stroke="none"/>
+        <path d="M126 388l9-53m3-21 3-18m-12 119h135m10 0h26" stroke="#f8935e" stroke-width="2.8"/>
+        <path fill="#8f3925" d="M150 204q0-17 22-17l253-1q27-3 33 15l14 49q6 34-13 44l-289 2q-27-7-26-34z"/>
+        <path fill="#f06640" d="M148 199q3-12 18-12h55q21 1 31 11l16 12h72l24-17q8-6 19-6h54q17 0 20 15l14 49q7 27-17 30l-290 1q-25-2-22-25z"/>
+        <path fill="url(#dots)" stroke="none" opacity=".52" d="M145 261l23 12 280-2q19-1 20-23 12 28-15 30H163q-18 1-18-17z"/>
+        <path stroke="#ffc397" stroke-width="3.2" d="M152 244l4-38q1-10 13-10h46m12 1 7 1m146-1h51"/>
+        <path fill="#252b27" d="M211 177q92 5 187 0-6 56-90 60t-97-60z"/>
+        <path fill="#51605a" d="M226 186q77 6 158 0-20 46-78 43-61-1-80-43z"/>
+        <path d="M237 190q16 35 68 34 46-1 70-34" stroke="#ffedd0" stroke-width="13" stroke-dasharray="2 6" stroke-linecap="butt"/>
+        <path fill="#f9e7c6" d="M285 182l-5-16 8-2 14 13 14-13 8 3-4 16-14 12h-9z"/>
+        <path fill="#222825" d="M295 188h14v31h-14z"/>
+        <path d="M302 188v19" stroke="#f4ce83" stroke-width="2.5"/>
+        <g stroke-width="2.2">
+          <rect x="272" y="246" width="69" height="21" rx="10.5" fill="#24332c"/>
+          <path stroke="#ffdf99" d="M286 252v9m0-9h4a2.5 2.5 0 010 5h-4m15-5h9m-4.5 0v9m12.5-9h9m-4.5 0v9" stroke-width="1.9"/>
+          <circle cx="428" cy="232" r="12" fill="#f4dcaf"/>
+          <circle cx="428" cy="232" r="7" fill="#272d29"/>
+          <path d="M428 232l3-5" stroke="#fff6dd"/>
+          <path d="M178 229l-2 16m9-16-2 16m9-16-2 16m9-16-2 16"/>
+        </g>
+        <path fill="#222924" d="M165 292q0-5 12-5h272q9 0 11 10l18 76q3 13-9 13H153q-10-1-8-12z"/>
+        <path fill="#515c52" d="M172 294h280l19 82H152z"/>
+        <g transform="translate(173 294)" color="#fff2d6">
+          <use href="#keycap" x="0"/><use href="#keycap" x="28"/><use href="#keycap" x="56" class="strike key-E"/><use href="#keycap" x="84"/><use href="#keycap" x="112" class="strike key-T"/><use href="#keycap" x="140"/><use href="#keycap" x="168"/><use href="#keycap" x="196"/><use href="#keycap" x="224"/><use href="#keycap" x="252"/>
+          <text x="12 40 68 96 124 152 180 208 236 264" y="10.8" fill="#252824" stroke="none" font-family="Georgia,serif" font-size="9" font-weight="bold" text-anchor="middle">QWERTYUIOP</text>
+        </g>
+        <g transform="translate(177 315)" color="#fff2d6">
+          <use href="#keycap" x="0"/><use href="#keycap" x="28"/><use href="#keycap" x="56"/><use href="#keycap" x="84"/><use href="#keycap" x="112"/><use href="#keycap" x="140"/><use href="#keycap" x="168"/><use href="#keycap" x="196"/><use href="#keycap" x="224"/><use href="#keycap" x="252"/>
+          <text x="12 40 68 96 124 152 180 208 236 264" y="10.8" fill="#252824" stroke="none" font-family="Georgia,serif" font-size="9" font-weight="bold" text-anchor="middle">ASDFGHJKL;</text>
+        </g>
+        <g transform="translate(168 336)" color="#fff2d6">
+          <use href="#keycap" x="0"/><use href="#keycap" x="29"/><use href="#keycap" x="58"/><use href="#keycap" x="87"/><use href="#keycap" x="116"/><use href="#keycap" x="145" class="strike key-N"/><use href="#keycap" x="174"/><use href="#keycap" x="203"/><use href="#keycap" x="232"/><use href="#keycap" x="261"/>
+          <text x="12 41 70 99 128 157 186 215 244 273" y="10.8" fill="#252824" stroke="none" font-family="Georgia,serif" font-size="9" font-weight="bold" text-anchor="middle">ZXCVBNM,./</text>
+        </g>
+        <g transform="translate(164 357)" color="#fff2d6">
+          <use href="#keycap" color="#f6c260"/><use href="#keycap" x="30"/><rect x="62" y="3" width="161" height="17" rx="6" fill="#afa991"/><rect x="62" y="0" width="161" height="16" rx="6" fill="#f8e6c3"/><use href="#keycap" x="231"/><use href="#keycap" x="260" color="#f6c260"/>
+        </g>
+        <path d="M127 410h374" stroke-width="1.7"/>
+      </g>
+      <!-- Coffee, ink and pencil shavings. -->
+      <g class="steam" stroke="#676961" stroke-width="2.3">
+        <path d="M76 302c-21-25 16-25-1-52"/>
+        <path d="M95 296c-13-15 12-21 1-37"/>
+      </g>
+      <g transform="translate(12 -1) rotate(3 79 374)">
+        <ellipse cx="86" cy="419" rx="80" ry="13" stroke-width="2.1" fill="#f1e2c3"/>
+        <ellipse cx="86" cy="417" rx="58" ry="7" fill="#312f29" stroke-width="1.45"/>
+        <path fill="#fff8df" fill-rule="evenodd" d="M31 347c-48-20-46 61 4 47l-2-13C3 393 3 343 33 363z"/>
+        <path fill="#377569" d="M20 329q-1 75 23 86 33 8 63-1 22-20 18-85z"/>
+        <path fill="#264d46" stroke="none" d="M75 416q26-3 29-5 22-25 18-79l-12 2q5 59-35 82"/>
+        <path fill="url(#dots)" stroke="none" opacity=".56" d="M23 352q0 44 22 61l21 2q-29-24-34-69z"/>
+        <path fill="#fffae9" d="M20 330q-1-13 52-14 53-1 52 12-1 14-51 16-49 0-53-14"/>
+        <path fill="#352c25" stroke-width="1.7" d="M28 332c16-12 73-14 89-2-13 14-81 15-89 2z"/>
+        <path d="M44 332q9-4 21-3m-35 22 1 12m2 7 3 11" stroke="#f5e6bf" stroke-width="2.4"/>
+        <use href="#glint" transform="translate(76 379) scale(1.12)" color="#ffe3a0"/>
+        <use href="#glint" transform="translate(57 365) scale(.38)" color="#ffe3a0"/>
+      </g>
+      <path d="M281 467l189-14m51 0 70-6m-394 13 21-1" stroke-width="1.75"/>
+      <g transform="rotate(-8 564 441)" stroke-width="2.4">
+        <path d="M462 442l191-2 18 11-180 7z" fill="url(#hatch)" stroke="none"/>
+        <path d="M448 440l29-9 188-1 1 17-190 1z" fill="#f0b549"/>
+        <path d="M448 440l29-9-3 5 5 5-5 7z" fill="#f7d9a5" stroke-width="1.9"/>
+        <path d="M448 440l11-4 1 7z" fill="#1c2524"/>
+        <path d="M477 438l173-1m-170 6 159-1" stroke-width="1.45"/>
+        <path fill="#e87960" d="M645 430h20q10 8 0 17h-20z"/>
+        <path fill="#f6e7c4" d="M632 430h15v17h-15z"/>
+        <path d="M637 433v11m5-11v11" stroke-width="1.4"/>
+      </g>
+    </svg>
+  </template>
   <noscript>请启用 JavaScript 以使用语料工作台。Enable JavaScript to use the corpus workspace.</noscript>
 </body>
 </html>

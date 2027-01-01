@@ -385,8 +385,15 @@ class WorkbenchHTTPTests(TestCase):
         self.assertTrue(studio.startswith(b'\x89PNG\r\n\x1a\n'))
         icons, headers = self.request('GET', '/workbench_pixels.svg')
         self.assertEqual(headers['Content-Type'], 'image/svg+xml')
-        for icon in ('terminal', 'import', 'inspect', 'pencil', 'parcel'):
+        for icon in ('terminal', 'import', 'inspect', 'pencil', 'parcel', 'pause', 'play'):
             self.assertIn(f'<symbol id="{icon}"'.encode(), icons)
+        home, _ = self.request('GET', '/')
+        for name in ('workbench', 'workbench_projects', 'workbench_review', 'workbench_studio'):
+            path = f'/{name}.css'
+            self.assertIn(f'href="{path}"'.encode(), home)
+            sheet, headers = self.request('GET', path)
+            self.assertEqual(headers.get_content_type(), 'text/css')
+            self.assertIn(b'prefers-reduced-motion', sheet)
         spec, _ = self.request('GET', '/openapi.json')
         self.assertIn('post', spec['paths']['/api/v1/runs'])
         self.check_error('GET', '/health', 403, 'local_only', headers={'Host': 'example.invalid'})

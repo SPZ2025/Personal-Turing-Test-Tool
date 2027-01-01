@@ -1,0 +1,188 @@
+/* The workbench cover is a spread, with the typewriter occupying the right page. */
+.canvas:has(.welcome-hero) {padding-block:0 2.7rem}
+.welcome-hero {
+  display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);
+  align-items:center;column-gap:1rem;
+  padding:clamp(2.65rem,4vw,4.8rem) 0 clamp(3rem,4vw,4.4rem);
+}
+.welcome-hero .project-hero-copy {padding-left:clamp(0rem,1vw,1rem)}
+.hero-label {display:flex;align-items:center;gap:.75rem;color:var(--brand);font:600 .82rem/1.4 var(--mono);text-transform:uppercase;letter-spacing:.14em}
+.hero-label::before {content:"";width:2.15rem;height:2px;background:var(--orange)}
+.welcome-hero .project-title {margin:1.25rem 0 1rem;font-family:var(--serif);font-weight:700;font-size:clamp(3rem,5.25vw,4.95rem);line-height:1.16;letter-spacing:-.04em}
+:lang(zh) .welcome-hero .project-title {letter-spacing:-.035em}
+.cover-line {display:block}
+.cover-line>span:last-child {color:var(--orange)}
+:lang(en) .welcome-hero .project-title {font-size:clamp(2.5rem,4.95vw,4.72rem);letter-spacing:-.042em;line-height:1.03}
+:lang(en) .cover-line {font-weight:400;font-style:italic;letter-spacing:-.045em}
+.welcome-hero .hero-description {color:#535b54;white-space:pre-line;font-size:clamp(1rem,1.24vw,1.13rem);line-height:1.85;max-width:43ch;text-wrap:pretty}
+.welcome-hero .actions {margin-top:clamp(1.45rem,2.1vw,2rem);gap:.85rem}
+.welcome-hero .actions :is(.button,button) {min-height:3.22rem;padding:.7rem 1.4rem;font-size:1rem;border-radius:.7rem;gap:.62rem}
+.welcome-hero .actions :is(.button,button):not(.primary) {background:transparent;border-color:#bdc0b6}
+.welcome-hero .actions .primary {color:var(--white);background:var(--ink);border-color:var(--ink);box-shadow:0 4px 7px -4px #26302340}
+.welcome-hero .actions .primary:hover {background:#343f3b;border-color:#343f3b}
+.welcome-hero .actions :is(.button,button):not(.primary):hover {background:var(--white);border-color:#69736a}
+.welcome-hero .actions button .pixel {width:1em;height:1em}
+.welcome-hero .notice {margin-top:.9rem}
+.press-scene {position:relative;min-width:0;margin-inline:0 .7rem;isolation:isolate}
+.press {display:block;width:100%;height:auto;overflow:visible}
+.art-playback {
+  position:absolute;right:-.75rem;bottom:.1rem;padding:0;
+  min-height:2.25rem;width:2.25rem;border-radius:50%;background:transparent;
+  border:1px solid #d3d3ca;box-shadow:none;color:#62665f;
+}
+.art-playback .pixel {width:1rem;height:1rem}
+.art-playback::before {content:"";position:absolute;inset:-.25rem}
+.onboarding-path {border-top:1px solid #c6c8bf;padding-top:1.7rem}
+.process-heading {display:flex;align-items:center;justify-content:space-between;gap:.9rem}
+.process-heading h2 {font-family:var(--serif);font-size:1.65rem}
+.process-heading>a {color:var(--muted);font-size:.88rem;text-decoration:none}
+.process-heading>a>span {display:flex;align-items:center;gap:.5rem}
+.process-heading>a:hover {color:var(--brand)}
+.process-map {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;margin:1.55rem 0 0;list-style:none}
+.process-map li {border-left:1px solid var(--line);padding-inline:clamp(1.1rem,2.5vw,2.5rem)}
+.process-map li:first-child {padding-left:0;border:none}
+.process-map li:last-child {padding-right:0}
+.process-link {color:var(--ink);text-decoration:none;display:block;height:100%;border-radius:.5rem}
+.process-card {display:grid;gap:.36rem}
+.process-illustration {display:block;width:3.9rem;margin:0 0 .4rem -.16rem}
+.process-illustration .pixel {width:100%;height:3.4rem}
+.process-title {display:flex;align-items:center;gap:.75rem;letter-spacing:-.025em;font-size:1.13rem;font-weight:650;line-height:1.4}
+.process-num {color:var(--brand);font:500 .86rem var(--mono);letter-spacing:.04em}
+.process-title .pixel {width:1.08rem;opacity:0;color:var(--brand);transform:translateX(-4px)}
+.process-description {color:var(--muted);font-size:.89rem;line-height:1.68;text-wrap:pretty}
+.process-link:is(:hover,:focus-visible) .process-title .pixel {opacity:1;transform:translateX(0)}
+.process-link:is(:hover,:focus-visible) .process-title {color:var(--brand)}
+@media(max-width:1080px){
+  .welcome-hero .actions :is(.button,button) {padding:.6rem 1rem;min-height:3rem;font-size:.95rem}
+  .welcome-hero .project-hero-copy {padding-left:0}
+  .welcome-hero {grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr)}
+  .art-playback {bottom:-1rem}
+  .process-title {font-size:1.02rem;gap:.5rem}
+  .process-card .process-title .pixel {display:none}
+}
+@media(max-width:850px){
+  .process-map {grid-template-columns:repeat(2,minmax(0,1fr));row-gap:1.6rem}
+  .process-map li {padding-inline:1.5rem}
+  .process-map li:nth-child(odd) {padding-left:0;border:0}
+  .process-map li:nth-child(even) {padding-right:0}
+  .process-card {grid-template-columns:auto minmax(0,1fr);column-gap:1rem}
+  .process-illustration {grid-row:span 2;margin:0;width:3rem}
+  .welcome-hero .project-title {font-size:clamp(2.5rem,5.3vw,3rem)}
+  :lang(en) .welcome-hero .project-title {font-size:clamp(2.25rem,5vw,2.75rem)}
+  .welcome-hero .hero-description {white-space:normal;font-size:.97rem}
+  .welcome-hero .actions {gap:.55rem}
+  .welcome-hero .actions :is(.button,button) {padding:.58rem .82rem;gap:.4rem}
+}
+@media(max-width:720px){
+  .welcome-hero {grid-template-columns:minmax(0,1fr);padding:2rem 0 1.8rem;gap:1.65rem}
+  .press-scene {width:min(100%,26rem);margin:auto}
+  .art-playback {bottom:0;right:0}
+  .hero-label {justify-content:center;font-size:.77rem}
+  .hero-label::before,.hero-label::after {content:"";width:1.4rem;height:1.5px;background:var(--orange)}
+  .welcome-hero .project-hero-copy {text-align:center;max-width:33rem;justify-self:center}
+  .welcome-hero .project-title {font-size:clamp(2.4rem,10.2vw,3.15rem);margin:1rem 0 .9rem;line-height:1.14}
+  :lang(en) .welcome-hero .project-title {font-size:clamp(2.35rem,10.45vw,3.4rem)}
+  :lang(zh) .cover-line {text-indent:1em}
+  .welcome-hero .hero-description {font-size:.92rem;line-height:1.7;margin-inline:auto;text-wrap:balance;white-space:pre-line}
+  .welcome-hero .actions {justify-content:center;margin-top:1.3rem}
+  .welcome-hero .actions :is(.button,button) {min-height:2.95rem;padding-inline:1.12rem}
+  .process-heading h2 {font-size:1.4rem}
+  .process-heading a {font-size:.82rem}
+  .onboarding-path {padding-top:1.25rem}
+}
+@media(max-width:565px){
+  .process-map {margin-top:1.1rem}
+  .process-map li {padding-inline:1.06rem}
+  .process-card {grid-template-columns:minmax(0,1fr);gap:.34rem}
+  .process-illustration {width:3rem;margin:0 0 .15rem -.1rem}
+  .process-illustration .pixel {height:2.75rem}
+  .process-num,.process-description {font-size:.83rem}
+  .process-title {font-size:.97rem}
+}
+@media(max-width:370px){
+  .welcome-hero .actions :is(.button,button) {font-size:.91rem;padding-inline:.92rem}
+  .welcome-hero .hero-description {font-size:.9rem;white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){.art-playback {display:none}}
+
+/* Short laptop screens keep the four chapter headings in view. */
+@media(min-width:1080px) and (max-height:800px){
+  .welcome-hero {padding-block:2.18rem}
+  .press-scene {width:94%;justify-self:center}
+  .onboarding-path {padding-top:1.25rem}
+  .process-map {margin-top:1.15rem}
+  .process-illustration {width:3.4rem;margin-bottom:.15rem}
+  .process-illustration .pixel {height:3rem}
+}
+@media(max-width:720px){
+  .art-playback {bottom:-.78rem;right:-.42rem}
+  .press-scene {width:min(97%,26rem)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .welcome-hero .project-hero-copy>:not(.notice) {animation:cover-copy .6s var(--ease) backwards}
+  .welcome-hero .project-title {animation-delay:.045s}
+  .welcome-hero .hero-description {animation-delay:.09s}
+  .welcome-hero .actions {animation-delay:.135s}
+  .welcome-hero .actions :is(button:enabled,.button):hover {transform:translateY(-2px);box-shadow:0 6px 12px -7px #30372f48}
+  .press {animation:uncover .72s var(--ease) backwards}
+  .process-map>li {animation:cover-copy .46s var(--ease) .16s backwards}
+  .process-map>li:nth-child(2) {animation-delay:.21s}
+  .process-map>li:nth-child(3) {animation-delay:.26s}
+  .process-map>li:nth-child(4) {animation-delay:.31s}
+  .process-title {transition:color .2s}
+  .process-title .pixel {transition:opacity .2s,transform .24s var(--ease)}
+  .process-link:is(:hover,:focus-visible) .process-illustration .pixel {transform:translateY(-4px) rotate(-5deg)}
+  .process-heading a:hover .pixel {transform:translateX(4px)}
+
+  /* All the parts of the typewriter share a six-second carriage cycle. */
+  .carriage {animation:carriage 6s linear infinite}
+  .lever {transform-origin:170px 183px;animation:return-lever 6s ease-in-out infinite}
+  .paper-feed {animation:line-feed 6s ease-in-out infinite}
+  .trace {transform-origin:234px 136px;animation:type-line 6s linear infinite}
+  .strike {animation:press-key 6s ease-in-out infinite}
+  .key-E {animation-delay:-.51s}
+  .key-N {animation-delay:-1.19s}
+  .eyes {transform-origin:520px 161px;animation:blink 6.4s linear infinite}
+  .tail {transform-origin:616px 225px;animation:tail 5s ease-in-out infinite}
+  .steam path {transform-origin:85px 294px;animation:steam 3.1s ease-in-out infinite}
+  .steam path+path {animation-delay:-1.4s}
+  .airmail {transform-origin:607px 57px;animation:float-letter 6s ease-in-out infinite}
+  .flight-path {animation:ink-trail 6s linear infinite}
+  .sparkles use {animation:glimmer 4.1s ease-in-out infinite}
+  .sparkles use:nth-child(even) {animation-delay:-2.2s}
+  .sparkles use:nth-child(3) {animation-delay:-.85s}
+  .press-scene.paused .press * {animation-play-state:paused}
+  .art-playback:hover {background:#fffefa}
+
+  @keyframes cover-copy {from {opacity:0;transform:translateY(10px)}}
+  @keyframes uncover {from {opacity:0;transform:translate(0,10px) rotate(1.25deg) scale(.985)}}
+  @keyframes carriage {
+    0%,12% {transform:translateX(5px);animation-timing-function:steps(8)}
+    36%,45% {transform:translateX(-1px);animation-timing-function:steps(9)}
+    72%,82% {transform:translateX(-9px);animation-timing-function:var(--ease)}
+    89%,100% {transform:translateX(5px)}
+  }
+  @keyframes type-line {
+    0%,12% {transform:scaleX(0);animation-timing-function:steps(8)}
+    36%,45% {transform:scaleX(.47);animation-timing-function:steps(9)}
+    72%,93% {transform:scaleX(1)}
+    94%,100% {transform:scaleX(0)}
+  }
+  @keyframes return-lever {0%,78%,94%,100% {transform:rotate(0)} 85% {transform:rotate(10deg)}}
+  @keyframes line-feed {0%,84%,100% {transform:translateY(0)} 90%,94% {transform:translateY(-6px)}}
+  @keyframes press-key {
+    0%,12%,16%,24%,28%,33%,37%,50%,54%,59%,63%,68%,72%,100% {transform:translateY(0)}
+    14%,26%,35%,52%,61%,70% {transform:translateY(2.8px)}
+  }
+  @keyframes blink {0%,26%,29%,73%,76%,100% {transform:scaleY(1)} 27.5%,74.5% {transform:scaleY(.09)}}
+  @keyframes tail {0%,100% {transform:rotate(-4deg)} 38% {transform:rotate(6deg)} 65% {transform:rotate(2deg)} 80% {transform:rotate(4deg)}}
+  @keyframes steam {
+    0% {opacity:0;transform:translateY(7px) scaleY(.45)}
+    24%,62% {opacity:.84}
+    54% {transform:translateY(-4px) rotate(6deg)}
+    100% {transform:translate(-4px,-24px) rotate(-4deg) scaleY(1.1);opacity:0}
+  }
+  @keyframes float-letter {0%,100% {transform:translate(-3px,1px) rotate(-2deg)} 50% {transform:translate(5px,-6px) rotate(3deg)}}
+  @keyframes ink-trail {to {stroke-dashoffset:-48}}
+  @keyframes glimmer {0%,44%,100% {opacity:1} 68% {opacity:.32}}
+}

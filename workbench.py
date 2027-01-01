@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 64 * 1024 * 1024
 MAX_JSON = 8 * 1024 * 1024
 ASSETS = {'/': ('workbench.html','text/html'), '/workbench_ui.js': ('workbench_ui.js','text/javascript'),
+          '/workbench.css': ('workbench.css','text/css'),
+          '/workbench_studio.css': ('workbench_studio.css','text/css'),
           '/workbench_projects.css': ('workbench_projects.css','text/css'),
           '/workbench_review.css': ('workbench_review.css','text/css'),
           '/workbench_pixels.svg': ('workbench_pixels.svg','image/svg+xml'),

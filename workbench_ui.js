@@ -137,6 +137,8 @@
     if (ctx !== current) return;
     const children = content.filter(child => child != null);
     if (ctx.flowStep != null) children.unshift(workflowStrip(ctx.flowStep));
+    // Polling and re-rendering the same view should not replay the entrance.
+    workspace.classList.toggle('arrive',ctx.focus);
     workspace.replaceChildren(...children);
     const top=workspace.querySelector('.topline');
     if(top&&workspace.querySelector('.review-workspace, .desk-reader, .library-chapter')){
@@ -262,39 +264,24 @@
     ['导入原文','Import text'],['审核语料','Review materials'],['篇幅构题','Create tasks'],['下载成果包','Download ZIP']
   ];
   const stepArt=['import','inspect','pencil','parcel'];
-  function processMap(desk) {
+  function processMap() {
     const hints=[
       ['上传章节文件，或粘贴单章正文。','Upload chapters or paste a single text.'],
       ['核对入选材料。小说段落免审。','Review selections. Fiction paragraphs are automatic.'],
-      ['为入选篇幅拟题，保留通过审核的题面。','Draft writing tasks and keep the approved prompts.'],
+      ['为入选篇幅拟题，审核后保留。','Keep the approved writing prompts.'],
       ['完整 ZIP 包含原文和参考答案。','The full ZIP includes source texts and answers.']
     ];
     const steps=node('ol','process-map');
-    const hint=node('span','drawing-label');
-    hint.hidden=true;
-    hint.setAttribute('aria-hidden','true');
-    desk.append(hint);
     readerSteps.forEach(([zh,en],i)=>{
-      const title=node('span','process-title',T(zh,en),pixel('arrow'));
-      const illustration=node('span','process-illustration',pixel(stepArt[i]));
+      const title=node('span','process-title',node('span','process-num','0'+(i+1)),T(zh,en),pixel('arrow'));
       const step=link(node('div','process-card',
-        node('div','process-top',illustration,node('span','process-num','0'+(i+1))),
+        node('span','process-illustration',pixel(stepArt[i])),
         title,node('span','process-description',T(...hints[i]))),href(['guide'],{step:i+1}),'process-link');
-      const showPart=()=>{
-        hint.replaceChildren(node('b','','0'+(i+1)),T(zh,en));
-        hint.dataset.part=stepArt[i];
-        hint.hidden=false;
-      };
-      const hidePart=()=>{hint.hidden=true;};
-      step.onpointerenter=e=>{if(e.pointerType==='mouse')showPart();};
-      step.onpointerleave=hidePart;
-      step.onfocus=showPart;
-      step.onblur=hidePart;
       steps.append(node('li','',step));
     });
     return node('section','onboarding-path',
-      node('div','process-heading',node('h2','',T('正式项目的四步','Reviewed projects in four steps')),
-        link(node('span','',T('使用指南','Read the guide'),pixel('arrow')),href(['guide']))),steps);
+      node('div','process-heading',node('h2','',T('项目流程','Project workflow')),
+        link(node('span','',T('查看完整指南','Full guide'),pixel('arrow')),href(['guide']))),steps);
   }
   function workflowStrip(active) {
     const list=node('ol','workflow-strip');
@@ -689,13 +676,26 @@
   }
 
   function studioDrawing() {
-    const art=node('img','studio-art');
-    art.src='/pixel-studio.png';art.alt='';art.width=1536;art.height=1024;
-    const drawing=node('div','drafting-board',node('i','crosshair'),node('i','crosshair'),
-      node('i','crosshair'),node('i','crosshair'),node('i','dimension'),node('i','dimension vertical'),
-      node('i','spark'),node('i','spark small-spark'),art);
-    drawing.setAttribute('aria-hidden','true');
-    return node('div','project-folio',drawing);
+    const toggle=button('');
+    toggle.className='art-playback';
+    const scene=node('div','press-scene',document.getElementById('studio-press').content.cloneNode(true),toggle);
+    const setting='ptt-illustration-paused';
+    let paused=false;
+    try {paused=localStorage.getItem(setting)==='yes';} catch {}
+    function paint() {
+      scene.classList.toggle('paused',paused);
+      toggle.replaceChildren(pixel(paused?'play':'pause'));
+      const labels=paused?['播放插画动效','Play illustration']:['暂停插画动效','Pause illustration'];
+      localizedAttr(toggle,'aria-label',...labels);
+      localizedAttr(toggle,'title',...labels);
+    }
+    toggle.onclick=()=>{
+      paused=!paused;
+      try {localStorage.setItem(setting,paused?'yes':'no');} catch {}
+      paint();
+    };
+    paint();
+    return scene;
   }
   function sourceFolio(ctx,project) {
     const figure=node('div','project-excerpt');
@@ -744,27 +744,27 @@
     return banner;
   }
 
-  async function projectsPage(ctx) {
-    const [runs,datasets]=await Promise.all([get(ctx,'/runs'),get(ctx,'/datasets')]);
+  async function projectsPage(ctx,studio=false) {
+    const [runs,datasets]=await Promise.all([studio?{items:[]}:get(ctx,'/runs'),get(ctx,'/datasets')]);
     const projects=runs.items.filter(r=>r.config.kind==='corpus');
     const importAction=link(T('导入原文','Import text'),href(['datasets'],{method:'files'}),'button');
     const fromLibrary=link(T('使用已有原文','Use existing text'),href(['library']),'button');
     importAction.prepend(pixel('upload'));
     fromLibrary.prepend(pixel('books'));
     if(!projects.length){
-      const hasText=datasets.items.length>0;
+      const hasText=!studio&&datasets.items.length>0;
       const sample=button(T('用示例体验','Try a sample')),feedback=notice();
       sample.prepend(pixel('play'));
       activate(ctx,sample,feedback,()=>openExample(ctx,datasets.items));
       (hasText?fromLibrary:importAction).classList.add('primary');
-      const how=hasText?T('从文库里选一份原文，先看候选，或创建正式项目。','Pick a work from your library to preview candidates or start a reviewed project.'):
-        T('从学术著作或小说中提取篇幅、段落和句子。\n先用示例看看候选。正式项目还可以构题和打包。','Extract passages, paragraphs and sentences from academic works or fiction. Preview a sample or start a reviewed project to create tasks and download the ZIP.');
-      const intro=node('div','project-hero-copy',node('p','hero-label',T('语料工作台','Corpus studio')),
-        projectTitle(hasText?T('从已有原文开始','Start with your library'):T('把原文变成实验语料','Build a corpus from your text'),'h1'),
-        node('p','hero-description',how),actions(hasText?fromLibrary:importAction,hasText?importAction:null,sample),
-        !hasText?node('p','file-hint',T('每章一个 TXT 或 Markdown 文件，也可导入章节 JSONL。','One TXT or Markdown file per chapter, or one chapter-based JSONL file.')):null,feedback);
-      const desk=studioDrawing();
-      show(ctx,node('section','project-hero welcome-hero',intro,desk),processMap(desk));
+      const how=hasText?T('从原文库里选一份作品，先看看能选出哪些材料，或直接创建正式项目。','Pick a work from your library to preview candidates or start a reviewed project.'):
+        T('从小说或学术作品中选出篇幅、段落和句子，\n让模型试写，再翻回原文对读。','Choose passages, paragraphs and sentences from fiction or academic texts. Compare what a model writes with the original.');
+      const title=projectTitle(hasText?T('从已有原文','Start with '):T('把原文变成','Turn text into '),'h1');
+      title.append(node('span','cover-line',hasText?T('开始','your library'):T('一组写作题','writing prompts'),T('。','.')));
+      const intro=node('div','project-hero-copy',
+        node('p','hero-label',T('语料工作台','Corpus studio')),title,
+        node('p','hero-description',how),actions(hasText?fromLibrary:importAction,hasText?importAction:null,sample),feedback);
+      show(ctx,node('section','welcome-hero',intro,studioDrawing()),processMap());
       return;
     }
     const filter=ctx.query.get('q')||'';
@@ -2126,10 +2126,10 @@
       if(ctx.focus)window.scrollTo(0,0);
       ctx.flowStep=name==='datasets'||name==='new'?0:null;
       document.querySelectorAll('[data-section]').forEach(link => {
-        if (link.dataset.section === section) link.setAttribute('aria-current','page');
+        if (name!=='studio' && link.dataset.section === section) link.setAttribute('aria-current','page');
         else link.removeAttribute('aria-current');
       });
-      if (['','home','projects','runs'].includes(name) && parts.length===1) await projectsPage(ctx);
+      if (['','home','studio','projects','runs'].includes(name) && parts.length===1) await projectsPage(ctx,name==='studio');
       else if(name==='projects'&&parts.length===2)await projectPage(ctx,id);
       else if(name==='guide'&&parts.length===1)guidePage(ctx);
       else if (name === 'library' && parts.length <= 2) await libraryPage(ctx,id);
@@ -2149,6 +2149,7 @@
     }
   }
   localizedAttr(document.querySelector('.appnav'),'aria-label','主导航','Main navigation');
+  localizedAttr(document.querySelector('.brand'),'title','回到工作台首页','Back to the studio');
   localizedAttr(document.getElementById('language'),'aria-label','界面语言','Interface language');
   document.querySelector('.skip').onclick = e => { e.preventDefault(); workspace.focus(); };
   window.addEventListener('hashchange',route);

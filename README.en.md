@@ -74,7 +74,7 @@ Leave the window open while you work. Press **Ctrl+C** there when you’re done.
 
 To find the librarian’s sentence from the example above, follow these steps.
 
-1. Choose **English** in the top right, then **Try a sample**. If you already have a project, use **Import text → Use a sample text**.
+1. Choose **English** in the top right, then **Try a sample**. If you already have a project, click the book logo at the top left to return to the illustrated home page. You can pause the illustration at its lower right.
 2. Change **Text type** from **Academic and argumentative** to **Fiction and narrative**. For this exercise, we’re reading the library notes as a narrative.
 3. The sample opens in **Candidate preview**. Choose **Generate preview**. You can skip API keys and reviews.
 4. Open **Browse candidates → Sentences**. You’ll see the original sentence in context. This is a reading view with the answer visible.
@@ -118,7 +118,7 @@ Choose **Go to decision** to enter a decision and a reason. When the counter rea
 
 ![Read the candidate and record a decision and a reason.](docs/images/boundary-en.png)
 
-![A highlighted sentence in the academic sample The newspaper rests.](docs/images/review-en.png)
+![Compare the selected sentence with its paragraph in the candidate preview.](docs/images/review-en.png)
 
 </details>
 
