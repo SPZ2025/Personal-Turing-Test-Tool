@@ -32,11 +32,54 @@ This sentence task comes from the sample [*The Sunday register*](examples/upload
 
 ## Selection and overlap checks
 
-**Where should an academic passage end?** An author may switch vocabulary to illustrate a claim. A cut based on adjacent paragraphs alone could separate the example from the claim. We compare windows on both sides of a possible cut with [multilingual E5](https://arxiv.org/abs/2402.05672) and measure the depth of dips in the smoothed similarity curve, following [TextTiling](https://aclanthology.org/J97-1003/). Dynamic programming selects cuts within each section by balancing topic shifts, cohesion within passages and passage length. [Scoring and reproducible examples](METHODS.en.md#scoring-academic-passage-boundaries)
+We group texts by author. Each input record contains a standalone work or one chapter. In reviewed runs, we first choose the chapters available for extraction, then select passages, paragraphs and sentences in that order. When an author has multiple chapters, we allocate at most half the author’s prose tokens to extraction and favor consecutive chapters from one work. A single chapter may be used in full. Whole chapters outside the extraction range enter the training or retrieval reserve after duplicate screening. We report actual yields and shortfalls by task type.
 
-**How are fiction paragraphs chosen?** In reviewed runs, we select whole stories or chapters for continuation and draw paragraph tasks from the remaining material. We group consecutive paragraphs into windows of 600–1,000 E5 tokens, aiming for 800 including the missing text. Each window supplies at most one randomly chosen whole paragraph of 100–200 tokens, with at least 100 tokens on each side. Fiction paragraphs skip semantic review. [Sampling rules](METHODS.en.md#fiction-and-narrative)
+We measure text length with the [Multilingual E5](https://arxiv.org/abs/2402.05672) `multilingual-e5-small` tokenizer, excluding special tokens. The length limits and weights below are experimental settings. Their optimality across languages and genres has not been established. [Quotas and reserve policy](METHODS.en.md#quotas-and-training-reserve)
 
-**Can one question reveal another answer?** In the sample preview, the missing sentence above is visible in the context of a paragraph task. Reviewed selection takes passages first, then paragraphs, then sentences, excluding targets that overlap, match or contain one another. We check each pair of paragraph tasks for answers in the other’s context. Fiction sentences also have to fall outside the full windows used for paragraph tasks. [Check the source positions](METHODS.en.md#trace-a-prompt-back-to-its-source)
+### 1. Semantic segmentation of academic passages
+
+An author may change vocabulary and subject matter when moving from a claim to an illustration, even when the illustration directly supports the claim. A decision based on the distance between two adjacent paragraphs could separate the claim from its evidence. We therefore consider both **topic shifts around each boundary** and **semantic cohesion within the resulting passages**.
+
+**Candidate boundaries** — We process each section independently, using the whole chapter when there are no subsections. Sections below 500 tokens yield no passage candidate. A section of 500–1,000 tokens becomes a single candidate. For longer sections, we first try paragraph breaks and require 500–1,200 tokens per passage. A section of 1,001–1,200 tokens may therefore remain intact. If paragraph breaks cannot yield a valid partition of the entire section, we add sentence boundaries that pass checks for unclosed quotation marks and brackets. If no feasible partition exists, we record that outcome.
+
+**Boundary scores** — We encode each unit of text between consecutive candidate boundaries as a unit vector with E5. At each candidate boundary, we average the two vectors on each side and compute the cosine similarity between the two means. Following [Hearst’s TextTiling](https://aclanthology.org/J97-1003/), we smooth the similarity curve with a centered three-point mean. The depth at a boundary is the sum of the drops from the nearest peak on either side to that point. We calibrate depth using the median and median absolute deviation (MAD) within the section, yielding a score $E_b$ in [−1, 1]. Boundaries with fewer than two units on either side remain eligible with a score of zero.
+
+**Joint selection** — A locally strong boundary may leave too little text for the next passage. Drawing on [vector-based segmentation](https://arxiv.org/abs/1503.05543) and [offline change-point detection](https://arxiv.org/abs/1801.00718), we use dynamic programming to minimize the following objective over feasible partitions.
+
+```math
+\begin{aligned}
+J(\mathcal P) &= \sum_{S\in\mathcal P}\bigl[V(S)+g(L_S)\bigr]
+             + \sum_{b\in B(\mathcal P)}(0.15-0.25E_b),\\
+g(L) &= 2\left(\frac{L-800}{800}\right)^2
+      + \left(\frac{d(L)}{200}\right)^2 .
+\end{aligned}
+```
+
+Here $S$ is a passage in partition $\mathcal P$, and $B(\mathcal P)$ is the set of internal boundaries. $V(S)$ denotes the mean squared distance of the unit vectors in $S$ from their centroid. $L_S$ is the token count of the actual passage. The distance $d(L)$ from length $L$ to [600, 1,000] is zero inside that interval. The length term favors passages near 800 tokens and adds a penalty outside the preferred interval. A higher boundary score lowers the cost of a cut. The optimization determines the number of passages.
+
+[Boundary review](prompts/en/cascade_boundary.md) then screens for unresolved opening references, truncated conditions and other defects at the two edges. This step does not assess the quality of the argument as a whole. [Parameters and reproduction example](METHODS.en.md#scoring-academic-passage-boundaries)
+
+### 2. Context construction and paragraph sampling in fiction
+
+For continuation, we select a complete story or chapter as the source. A paragraph completion task requires clues on both sides of the gap. The opening establishes the situation, and the subsequent text can reveal the consequences of the missing events. We control the amount of context by constructing a window before selecting a paragraph within it. **The target of 800 tokens includes the missing paragraph.** It does not constrain the length of the opening in continuation experiments.
+
+After excluding entire stories and chapters selected as passages, we group consecutive whole paragraphs from the remaining extraction chapters into nonoverlapping windows. Windows stay within a section and do not cross detected scene breaks. Using individual paragraph lengths, we first maximize the number of tokens covered by windows of 600–1,000 tokens. For equal coverage, we minimize the sum of squared deviations from 800. We recount the tokens in the joined source text and discard windows outside the specified range.
+
+An eligible paragraph must be a complete interior paragraph of 100–200 tokens, with at least 100 tokens on each side, and must occur only once in the window after the text normalization described below. Using seed `20261208`, the sampler cycles among works and chapters. For each window, it draws one paragraph uniformly from those passing the length and duplicate checks and replaces it with `[MASK]`. It skips windows with no eligible paragraph. Fiction paragraphs undergo no additional human or model review.
+
+Uniform sampling applies only to eligible paragraphs within a given window. A chapter dominated by brief exchanges may contain few paragraphs reaching 100 tokens. Chapter representation therefore also depends on the distribution of paragraph lengths. [Implementation](fiction_sampling.py) · [Sampling rules](METHODS.en.md#fiction-and-narrative)
+
+### 3. Duplicate and leakage checks across tasks
+
+A **target** is the selected passage, paragraph or sentence. The **context** is the full unmasked source excerpt for a paragraph task and the containing paragraph for a sentence task. Two targets may occupy disjoint spans while the context of one question contains the full answer to the other. Reviewed selection applies three checks.
+
+1. **Source overlap** — Each target carries a source unit ID and one or more zero-based, half-open character spans. Targets in the same unit conflict if any pair of spans intersects. Adjacent spans may share an endpoint.
+2. **Text duplication** — We lowercase the target text, trim leading and trailing whitespace and collapse internal whitespace runs to single spaces. Punctuation is retained. Within the current author’s run, we exclude targets whose normalized text matches or wholly contains another target, even across chapters.
+3. **Answer exposure** — For each pair of paragraph tasks, we apply the same normalization and test whether either complete answer appears in the other task’s context. A match in either direction excludes the pair. Fiction sentence selection also excludes the entire window of each selected paragraph, including the visible text on both sides.
+
+In the [English fiction preview](METHODS.en.md#trace-a-prompt-back-to-its-source), the 608-token window has 101 tokens before the gap, 139 in the target paragraph and 368 after it. The sentence about the librarian’s adjustments occupies `[1250, 1407)` in the original chapter. The paragraph occupies `[468, 1125)`. These spans do not intersect, yet the visible text after the gap gives away the sentence. Previews allow cross-pool reuse and check duplicates within each pool. Reviewed fiction selection excludes this combination.
+
+These checks address identifiable reuse of source text within a run. Contexts can still overlap across task types, and paraphrases may go undetected. A model could also recognize the work from character names or have encountered it during pretraining. [Audit records and reporting](METHODS.en.md#auditing-and-reporting-a-collection)
 
 ## Quick start
 
