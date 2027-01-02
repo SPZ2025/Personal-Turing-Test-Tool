@@ -1,10 +1,28 @@
-# Writing tasks for fiction and personal essays
+# Fiction passage tasks
 
-[中文](fiction_method.md) · [Workbench](README.en.md) · [Academic writing tasks](tools/argument_aware/README.en.md) · [Task schema](schemas/apt_fiction_task_v1.schema.json)
+[中文](fiction_method.md) · [PTT question generation](README.en.md) · [Academic passages](tools/argument_aware/README.en.md)
+
+## Fiction continuation
+
+Use one short story or chapter as the source. The code saves its full text in `passages.jsonl`. For continuation experiments, the researcher chooses a cutoff according to how much of the opening the model should see.
+
+1. **Choose the cutoff.** Read from the beginning to a paragraph break. The opening should establish the characters’ situation and leave room for the story to develop. When varying the length of the opening, record each cutoff.
+2. **Prepare the prompt.** Give the model the same instruction across items and all the prose from the beginning to the cutoff. Omit author, translator and title metadata, plot summaries and hints about the ending.
+3. **Keep the reference separate.** Save the remaining text under the same item ID. For comparison, attach each ending to the same opening.
+
+Example instruction for a short story
+
+> Continue from the last sentence and bring the story to a close. Keep the narrative viewpoint of the opening. Choose your own length. Return only the continuation.
+
+The window of about 800 E5 tokens applies to [paragraph completion](METHODS.en.md#fiction-and-narrative) and includes the answer. Continuation experiments can vary the length of the opening. There is no requirement to split the story in half.
+
+## Scene writing
+
+The repository retains an earlier scene-writing procedure. For fiction, **Create tasks for all passages** produces [five-field prompts](schemas/apt_fiction_task_v1.schema.json) in `tasks.jsonl`, as illustrated below. These prompts can reveal later events, so keep them out of continuation experiments.
 
 **A-Xiu hid the letter in her sleeve. Can the task say that her father had already seen it?** That depends on what the passage lets the reader know. A scene task preserves what the characters did and leaves room for uncertainty about what they noticed.
 
-## From passage to task
+### From passage to task
 
 > The boat was still tied up when A-Quan slipped a letter into his sister A-Xiu’s hand. “Give it to Father once I’ve gone.” Their father set down his carrying pole, turned to her and asked what her brother had left. A-Xiu tucked the corner of the letter back inside her sleeve and pointed to the mooring rope that had just been cast off.
 
@@ -36,13 +54,13 @@ This short scene was written for the example. A-Xiu hides the letter and her fat
 
 **Personal essays work too.** A traveler returning to an old ferry crossing might recognize the stone steps before realizing that the river has changed course. Preserve the order of observations, memories and discoveries. A single observer can carry the passage without an invented dispute or an extra character.
 
-## Generate tasks in the workbench
+### Generate scene prompts in the workbench
 
 1. Choose **Fiction and narrative** when creating the project. Supply one story or chapter per record. Each selected passage uses its full body text. You can import fiction and essays by the same author together. JSONL records can specify `literary_form`. [How mixed collections are sampled](WORKBENCH.en.md#author-quotas-and-the-training-reserve)
-2. Review the passages and sentences. New projects draw paragraphs automatically. Select **Create tasks for all passages** on the overview. Choose **Use model** to [connect a model](README.en.md#connect-a-model). Run one step or select **Run remaining writing steps** and leave the page open. You can also import an **External response**.
+2. Review the passages and sentences. New projects draw paragraphs automatically. Select **Create tasks for all passages** on the overview. Choose **Use model** to [connect a model](WORKBENCH.en.md#optional-model-service). Run one step or select **Run remaining writing steps** and leave the page open. You can also import an **External response**.
 3. Select **Download project ZIP**. In `task_index.jsonl`, `task_line` gives the one-based line in `tasks.jsonl`. Match `passage_id` to `sample_id` in `passages.jsonl` to retrieve the original.
 
-## Checking characters and viewpoint
+### Checking characters and viewpoint
 
 | Step | What the session sees | What to check |
 | --- | --- | --- |

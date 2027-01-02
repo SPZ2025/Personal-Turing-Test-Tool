@@ -2,13 +2,13 @@
 
 [中文](README.md) · [Workbench](../README.en.md) · [Selection methods](../METHODS.en.md)
 
-You can complete the full workflow in the [workbench](../WORKBENCH.en.md). Use this guide to inspect passage boundaries, task design and model instructions.
+Use this guide to inspect passage boundaries, prompts and model instructions.
 
 | What you have | What to try |
 | --- | --- |
 | A collection of chapters | [Validate the input and preview the splits](../METHODS.en.md#command-line-reproduction). The [segmenter](segmentation_project/segmenter.py) finds possible boundaries and the [algorithm](segmentation_project/algorithm.py) chooses a partition within the token limits. |
 | Accepted academic passages | [Build a task around a central question](argument_aware/README.en.md) and check whether the task gives away the author's answer. |
-| Accepted fiction or personal essays | [Build a task around a scene](../fiction_method.en.md) and check the characters, actions and limits of the reader's knowledge. |
+| Accepted fiction or personal essays | [Choose an opening for continuation](../fiction_method.en.md#fiction-continuation) or inspect the [earlier scene-writing format](../fiction_method.en.md#scene-writing). |
 
 ## Inspect model instructions
 

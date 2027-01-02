@@ -24,9 +24,9 @@ flowchart TD
 
 ### Fiction and narrative
 
-**Why aim for about 800 tokens?** A reader needs to see what set up the missing passage and what changed afterward. In a window near 800 tokens, a 100–200 token gap leaves most of the text available for clues. The gap could still fall near an edge, so we require at least 100 tokens on each side. Allowing 600–1,000 tokens for the window gives us room to stop at a paragraph break. These are design choices. We haven’t established optimal lengths across genres or languages.
+**Why aim for a paragraph window of about 800 tokens?** A reader needs to see what set up the missing passage and what changed afterward. In a window near 800 tokens, a 100–200 token gap leaves most of the text available for clues. The gap could still fall near an edge, so we require at least 100 tokens on each side. Allowing 600–1,000 tokens for the window gives us room to stop at a paragraph break. These are design choices. We haven’t established optimal lengths across genres or languages.
 
-1. **Use a whole story or chapter for each writing task.** The passage keeps all the prose in the record, with no 800-token cutoff. [Boundary review](prompts/en/fiction_boundary.md) checks each edge for truncation, damaged formatting or stray editorial material. A chapter can continue a previous scene, and a story can have an open ending. Selected passages still go through scene mapping, task construction and independent review.
+1. **Select whole stories or chapters as passages.** The passage keeps all the prose in the record, with no 800-token cutoff. [Boundary review](prompts/en/fiction_boundary.md) checks each edge for truncation, damaged formatting or stray editorial material. A chapter can continue a previous scene, and a story can have an open ending. For [fiction continuation](fiction_method.en.md#fiction-continuation), give the model the opening of the selected work and hold back the rest as the reference.
 2. **Build the context before choosing a paragraph.** Set aside training chapters and every story or chapter selected as a passage. The sampler uses a fixed random seed and cycles through the remaining works and chapters. Within a section, it groups consecutive whole paragraphs into disjoint windows of 600–1,000 E5 tokens, aiming for 800 including the paragraph to hide. A scene break ends the window.
 3. **Draw at most one paragraph per window automatically.** The sampler randomly selects one complete interior paragraph of 100–200 tokens with at least 100 tokens on each side. The same rules apply to Chinese and English, including dialogue and pronouns. Windows without a qualifying paragraph are skipped. There is no manual or model review of paragraphs. Sentences still require review and come from outside the entire context of each selected paragraph.
 
@@ -56,9 +56,11 @@ The [splitter](tools/segmentation_project/segmenter.py) processes one section at
 
 The depth measure draws on [Hearst’s TextTiling](https://aclanthology.org/J97-1003/). Work on [vector-based segmentation](https://arxiv.org/abs/1503.05543) and [offline change-point detection](https://arxiv.org/abs/1801.00718) discusses how to compare entire partitions. The window size, weights and length ranges here are project choices. Use `segmentation_project` to reproduce them. The bundled upstream splitter has different weights and limits.
 
+In an early comparison, we hid the chapter headings in Bertrand Russell’s *The Problems of Philosophy*. Smoothed dip depth recovered more chapter boundaries than raw distances between windows on that book. The [historical account](https://github.com/SPZ2025/Personal-Turing-Test-Tool/blob/f361f846efa8cdde86a1383af71cdcdabf605d41/README.en.md#how-we-select-examples-from-a-book) lacks the full settings and per-chapter results. It provides no estimate of the current splitter’s accuracy.
+
 ### Join three chapters and check the cuts
 
-A normal run handles chapters separately. For this demonstration, join the three chapter bodies in file order with a single newline between them, omit the titles and run only the academic splitter. After [installing the local model](README.en.md#quick-start), run this Python code from the project root. Adjust `model_path` if needed.
+A normal run handles chapters separately. For this demonstration, join the three chapter bodies in file order with a single newline between them, omit the titles and run only the academic splitter. After [installing the local model](WORKBENCH.en.md#first-time-setup), run this Python code from the project root. Adjust `model_path` if needed.
 
 ```python
 import json
@@ -111,7 +113,7 @@ target = "".join(chapter["text"][start:end] for start, end in item["source_spans
 assert target == item["text"]
 ```
 
-Accepted passages can supply writing tasks. Task export includes a separate index linking each task to its original passage. [Academic task protocol](tools/argument_aware/README.en.md) · [Fiction task protocol](fiction_method.en.md)
+[Academic tasks](tools/argument_aware/README.en.md) and [earlier scene prompts](fiction_method.en.md#scene-writing) use `tasks.jsonl`. For [fiction continuation](fiction_method.en.md#fiction-continuation), take the full text from `passages.jsonl` and store the opening and reference separately.
 
 ### Trace a prompt back to its source
 
@@ -129,7 +131,7 @@ Count **source units, candidates, selected targets and approved prompts** separa
 | Which text and software were used? | Record the work, edition, translator, cleaning and chapter conventions, input order and actual E5 weight revision. `protocol.json` includes hashes for the input, tokenizer and relevant code, along with genre and prompt settings. The fiction seed is in `fiction_sampling.seed`. |
 | Which chapters supplied items? Were quotas met? | Check `extraction_unit_ids`, `targets`, `selected`, `shortfall` and `excluded_reasons` in `sampling_report.json`. Report yields by author and item type, with separate counts of reserved and duplicate-excluded chapters. |
 | What was reviewed? | `split_status.jsonl` records splitting outcomes. In reviewed runs, `audit/` and `verification.json` record decisions and final checks. Automatic fiction paragraphs carry `semantic_review: unreviewed`. Record the reviewer or model version. Replaying saved decisions differs from asking a model to review the same text again. |
-| What did the writer receive? | Check `manifest.json` in the project ZIP and match writing prompts through `task_index.jsonl`. Retain the exact prompt sent, including any author name, examples, retrieval results or other context. |
+| What did the writer receive? | Check `manifest.json` in the project ZIP and match writing prompts through `task_index.jsonl`. Record the passage ID and cutoff for continuations. Retain the exact prompt sent, including any author name, examples, retrieval results or other context. |
 
 **Where are the records?** The project ZIP pairs the prompts with source material. For the run records above, download the reviewed corpus’s [individual run archive](WORKBENCH.en.md#api) with `GET /api/v1/runs/{id}/download` or inspect `cascade_dataset.zip` from a reviewed CLI run. Check for source text, review excerpts and local paths before sharing a report.
 

@@ -36,7 +36,7 @@ The version is always `apt_task_v1_1`. Both arrays may be empty. If the passage 
 ## Generate tasks in the workbench
 
 1. Choose **Academic and argumentative** when creating the project. Complete reviewed extraction, then select **Create tasks for all passages** on the overview. Paragraphs and sentences stay in the corpus. Only accepted passages enter this step.
-2. Choose **Use model** and [connect a model](../../README.en.md#connect-a-model). Run one step or select **Run remaining writing steps** and leave the page open. Choose **External response** to import a reply from an independent session.
+2. Choose **Use model** and [connect a model](../../WORKBENCH.en.md#optional-model-service). Run one step or select **Run remaining writing steps** and leave the page open. Choose **External response** to import a reply from an independent session.
 3. Return to the overview and select **Download project ZIP**. Only approved tasks appear in `tasks.jsonl`. Use `task_index.jsonl` to trace them to their passages.
 
 > **Find the passage behind task 3.** Find `task_line` equal to `3` in the index and match its `passage_id` to `sample_id` in `passages.jsonl`. A passage can fail task review, so the third task may come from a later passage.
