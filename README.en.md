@@ -42,20 +42,26 @@ An author may change vocabulary and subject matter when moving from a claim to a
 
 **Candidate boundaries** — We process each section independently, using the whole chapter when there are no subsections. Sections below 500 tokens yield no passage candidate. A section of 500–1,000 tokens becomes a single candidate. For longer sections, we first try paragraph breaks and require 500–1,200 tokens per passage. A section of 1,001–1,200 tokens may therefore remain intact. If paragraph breaks cannot yield a valid partition of the entire section, we add sentence boundaries that pass checks for unclosed quotation marks and brackets. If no feasible partition exists, we record that outcome.
 
-**Boundary scores** — We encode each unit of text between consecutive candidate boundaries as a unit vector with E5. At each candidate boundary, we average the two vectors on each side and compute the cosine similarity between the two means. Following [Hearst’s TextTiling](https://aclanthology.org/J97-1003/), we smooth the similarity curve with a centered three-point mean. The depth at a boundary is the sum of the drops from the nearest peak on either side to that point. We calibrate depth using the median and median absolute deviation (MAD) within the section, yielding a score $E_b$ in [−1, 1]. Boundaries with fewer than two units on either side remain eligible with a score of zero.
+**Boundary scores** — We encode each unit of text between consecutive candidate boundaries as a unit vector with E5. At each candidate boundary, we average the two vectors on each side and compute the cosine similarity between the two means. Following [Hearst’s TextTiling](https://aclanthology.org/J97-1003/), we smooth the similarity curve with a centered three-point mean. The depth at a boundary is the sum of the drops from the nearest peak on either side to that point. We calibrate depth using the median and median absolute deviation (MAD) within the section, yielding a score *E*<sub>*b*</sub> in [−1, 1]. Boundaries with fewer than two units on either side remain eligible with a score of zero.
 
 **Joint selection** — A locally strong boundary may leave too little text for the next passage. Drawing on [vector-based segmentation](https://arxiv.org/abs/1503.05543) and [offline change-point detection](https://arxiv.org/abs/1801.00718), we use dynamic programming to minimize the following objective over feasible partitions.
 
 ```math
 \begin{aligned}
-J(\mathcal P) &= \sum_{S\in\mathcal P}\bigl[V(S)+g(L_S)\bigr]
-             + \sum_{b\in B(\mathcal P)}(0.15-0.25E_b),\\
+J(P) &= \sum_{S\in P}\bigl[V(S)+g(L_S)\bigr]
+             + \sum_{b\in B(P)}(0.15-0.25E_b),\\
 g(L) &= 2\left(\frac{L-800}{800}\right)^2
       + \left(\frac{d(L)}{200}\right)^2 .
 \end{aligned}
 ```
 
-Here $S$ is a passage in partition $\mathcal P$, and $B(\mathcal P)$ is the set of internal boundaries. $V(S)$ denotes the mean squared distance of the unit vectors in $S$ from their centroid. $L_S$ is the token count of the actual passage. The distance $d(L)$ from length $L$ to [600, 1,000] is zero inside that interval. The length term favors passages near 800 tokens and adds a penalty outside the preferred interval. A higher boundary score lowers the cost of a cut. The optimization determines the number of passages.
+Let *P* be a feasible partition of the section, *S* a passage in that partition, and *B*(*P*) the set of internal boundaries. The total cost *J*(*P*) has three components.
+
+- **Within-passage cohesion** — *V*(*S*) is the mean squared distance of the unit vectors in *S* from their centroid. Smaller values indicate greater semantic similarity within the passage.
+- **Length penalty** — *L*<sub>*S*</sub> is the actual token count of *S*. The penalty *g*(*L*) is lowest at 800 tokens. The distance *d*(*L*) from length *L* to the interval [600, 1,000] is zero inside that interval and adds a penalty outside it.
+- **Boundary cost** — *E*<sub>*b*</sub> is the score at boundary *b*. A higher score lowers the cost of cutting there.
+
+The partition with the lowest total cost determines the number of passages.
 
 [Boundary review](prompts/en/cascade_boundary.md) then screens for unresolved opening references, truncated conditions and other defects at the two edges. This step does not assess the quality of the argument as a whole. [Parameters and reproduction example](METHODS.en.md#scoring-academic-passage-boundaries)
 
